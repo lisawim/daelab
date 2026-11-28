@@ -45,11 +45,29 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         Time domain where the problem lives. Default is `(0.0, 1.0)`.
     name : str, optional
         Name of the problem.
+    newton_tol : float, optional
+        Tolerance for Newton's method.
+    newton_maxiter : int, float
+        Number of maximum Newton iterations.
+    stop_at_nan : bool, optional
+        Flag to decide if Newton is stopped as soon as nan values arise.
+    stop_at_maxiter : bool, optional
+        Flag to decide if simulation is stopped if maximum number of Newton
+        iterations is reached.
 
     Attributes
     ----------
     a : float
         Problem parameter. It is set to `10.0`.
+    newton_tol : float, optional
+        Tolerance for Newton's method.
+    newton_maxiter : int, float
+        Number of maximum Newton iterations.
+    stop_at_nan : bool, optional
+        Flag to decide if Newton is stopped as soon as nan values arise.
+    stop_at_maxiter : bool, optional
+        Flag to decide if simulation is stopped if maximum number of Newton
+        iterations is reached.
 
     References
     ----------
@@ -66,6 +84,10 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         diff_index=2,
         t_span=(0.0, 1.0),
         name="Linear Ascher-Petzold DAE",
+        newton_tol=1e-13,
+        newton_maxiter=10,
+        stop_at_nan=True,
+        stop_at_maxiter=False,
     ):
         """Initialization routine."""
         super().__init__(
@@ -78,6 +100,11 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         )
 
         self.a = 10.0
+
+        self.newton_tol = newton_tol
+        self.newton_maxiter = newton_maxiter
+        self.stop_at_nan = stop_at_nan
+        self.stop_at_maxiter = stop_at_maxiter
 
     def f_diff(self, u, t):
         """
@@ -138,48 +165,37 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         return g
 
     def solve_system(self, factor, u0, t, rhs):
-            """
-            Solves the linear implicit system by a direct solve.
-    
-            Parameters
-            ----------
-            factor : float
-                Local stepsize or any other factor required for quadrature.
-            u0 : SemiexplicitArray
-                Initial guess for `u`.
-            t : float
-                Current time.
-            rhs : SemiexplicitArray
-                Right-hand side for the linear implicit system.
-    
-            Returns
-            -------
-            SemiexplicitArray
-                Solution `u` of the linear system.
-            """
-            b = np.r_[rhs.diff[:], 0.0]
-            C = np.array(
-                [
-                    [1 - factor * (self.a - 1 / (2 - t)), 0.0, -factor * (2 - t) * self.a],
-                    [-factor * ((self.a - 1) / (2 - t)), 1 + factor, -factor * (self.a - 1)],
-                    [t + 2, t**2 - 4, 0.0],
-                ]
-            )
-    
-            u = np.linalg.solve(C, b)
-    
-            solution = self.dtype_u(self.init)
-            solution[:] = ((u[0], u[1]), u[2])
-            return solution
+        """
+        Solves the linear system using Newton's method.
 
-    def solve_system(self, factor, u0, t, rhs):
+        Parameters
+        ----------
+        factor : float
+            Local stepsize or any other factor required for quadrature.
+        u0 : SemiexplicitArray
+            Initial guess for `u`.
+        t : float
+            Current time.
+        rhs : SemiexplicitArray
+            Right-hand side for the linear implicit system.
+
+        Returns
+        -------
+        SemiexplicitArray
+            Solution `u` of the linear system.
+
+        Raises
+        ------
+        Exception
+            If Newton's method computed nan values or if Newton's method
+            didn't converge to a solution with desired tolerance.
+        """
         u = u0.copy()
 
         # Start newton iteration
         n = 0
         res = 99
-        while n < 10:
-            # Form the function g(u), such that the solution to the nonlinear problem is a root of g
+        while n < self.newton_maxiter:
             f_diff, f_alg = self.f_diff(u, t), self.f_alg(u, t)
 
             g_diff, g_alg = u.diff - factor * f_diff - rhs.diff, f_alg
@@ -187,14 +203,22 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
 
             # If g is close to 0, then we are done
             res = np.linalg.norm(g, np.inf)
-            if res < 1e-13:
+            if res < self.newton_tol:
                 break
 
             # Inverse of dg
             dg = np.array(
                 [
-                    [1.0 - factor * (self.a - 1.0 / (2.0 - t)), 0.0, -factor * (2.0 - t) * self.a],
-                    [-factor * ((self.a - 1.0) / (2.0 - t)), 1.0 + factor, -factor * (self.a - 1.0)],
+                    [
+                        1.0 - factor * (self.a - 1.0 / (2.0 - t)),
+                        0.0,
+                        -factor * (2.0 - t) * self.a,
+                    ],
+                    [
+                        -factor * ((self.a - 1.0) / (2.0 - t)),
+                        1.0 + factor,
+                        -factor * (self.a - 1.0),
+                    ],
                     [t + 2.0, t**2 - 4.0, 0.0],
                 ]
             )
@@ -206,18 +230,17 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
             u.alg[0] -= dx[2]
 
             n += 1
-            # self.work_counters["newton"]()
 
-        # if np.isnan(res) and self.stop_at_nan:
-        #     raise ProblemError("Newton got nan after %i iterations, aborting..." % n)
-        # elif np.isnan(res):
-        #     self.logger.warning("Newton got nan after %i iterations..." % n)
-        # if n == self.newton_maxiter:
-        #     msg = "Newton did not converge after %i iterations, error is %s" % (n, res)
-        #     if self.stop_at_maxiter:
-        #         raise ProblemError(msg)
-        #     else:
-        #         self.logger.warning(msg)
+        if np.isnan(res) and self.stop_at_nan:
+            raise Exception(f"Newton computed nan after {n} iterations.")
+        print(f"Newton computed nan values after {n} iterations.")
+
+        if n == self.newton_maxiter:
+            msg = f"Newton did not converge after {n} iterations, error is {res}."
+            if self.stop_at_maxiter:
+                raise Exception(msg)
+            else:
+                print(msg)
 
         solution = self.dtype_u(self.init)
         solution[:] = u
