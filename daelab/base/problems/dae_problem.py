@@ -1,3 +1,6 @@
+import logging
+
+
 class DAEProblem:
     """
     Base class for differential-algebraic equation problems.
@@ -64,6 +67,8 @@ class DAEProblem:
         self._t_span = None if t_span is None else t_span
 
         self.name = self.__class__.__name__ if name is None else name
+
+        self.logger = logging.getLogger(self.__class__.__name__)
 
     @staticmethod
     def validate_nvars(nvars: tuple[int, ...]):
