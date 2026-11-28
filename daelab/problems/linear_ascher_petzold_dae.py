@@ -203,6 +203,7 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
 
             # If g is close to 0, then we are done
             res = np.linalg.norm(g, np.inf)
+
             if res < self.newton_tol:
                 break
 
@@ -233,13 +234,16 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
 
         if np.isnan(res) and self.stop_at_nan:
             raise Exception(f"Newton computed nan after {n} iterations.")
-        print(f"Newton computed nan values after {n} iterations.")
+        elif np.isnan(res):
+            print(f"Newton computed nan values after {n} iterations.")
 
         if n == self.newton_maxiter:
-            msg = f"Newton did not converge after {n} iterations, error is {res}."
+            msg = f"Newton did not converge after {n} iterations, error is {res:.4f}."
             if self.stop_at_maxiter:
+                print("raise")
                 raise Exception(msg)
             else:
+                print("not raise")
                 print(msg)
 
         solution = self.dtype_u(self.init)

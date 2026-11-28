@@ -11,6 +11,18 @@ def u_of(problem, x, z):
     return arr
 
 
+def make_problem_with_newton_params(
+    newton_tol=1e-13, newton_maxiter=10, stop_at_nan=True, stop_at_maxiter=False
+):
+    problem = LinearAscherPetzoldDAE(
+        newton_tol=newton_tol,
+        newton_maxiter=newton_maxiter,
+        stop_at_nan=stop_at_nan,
+        stop_at_maxiter=stop_at_maxiter,
+    )
+    return problem
+
+
 def test_attributes_are_initialized_by_default_after_instantiation():
     problem = LinearAscherPetzoldDAE()
 
@@ -60,6 +72,44 @@ def test_f_alg_returns_zero(t):
     u = u_of(problem, x, z)
 
     np.testing.assert_allclose(problem.f_alg(u, t), 0.0, rtol=0.0, atol=1e-14)
+
+
+def test_solve_system_accurately_solves_the_node_system():
+    prob = LinearAscherPetzoldDAE()
+    t0 = 0.0
+    u0 = prob.u_exact(t=t0)
+    x0, z0 = u0
+
+    u0, rhs = prob.dtype_u(prob.init), prob.dtype_u(prob.init)
+    u0[:], rhs[:] = (x0, z0), (x0, z0)
+
+    dt = 0.001
+    u = prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
+    x, z = u
+
+    u1 = prob.u_exact(t=t0 + dt)
+    x1, z1 = u1
+    np.testing.assert_allclose(x, x1, atol=0.01, rtol=0)
+    np.testing.assert_allclose(z, z1, atol=0.5, rtol=0)
+
+
+@pytest.mark.parametrize("stop_at_maxiter", [True, False])
+def test_solve_system_handles_the_run_setting_stop_at_maxiter(stop_at_maxiter):
+    prob = make_problem_with_newton_params(
+        newton_maxiter=1, stop_at_maxiter=stop_at_maxiter
+    )
+    t0 = 0.0
+    u0 = prob.u_exact(t=t0)
+    x0, z0 = u0
+
+    u0, rhs = prob.dtype_u(prob.init), prob.dtype_u(prob.init)
+    u0[:], rhs[:] = (x0, z0), (x0, z0)
+
+    dt = 0.001
+    if stop_at_maxiter:
+        match = f"Newton did not converge after 1 iterations, error is 0.001."
+        with pytest.raises(Exception, match=match):
+            prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
 
 
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
