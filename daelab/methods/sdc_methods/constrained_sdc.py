@@ -49,10 +49,7 @@ class ConstrainedSDC(SDCMethod):
                 rhs.diff[:] += dt * self.QD[m, j] * self.f[j + 1].diff[:]
 
             q = dt * self.QD[m, m]
-            if q != 0:
-                self.u[m + 1] = prob.solve_system(q, self.u[m + 1], tau[m], rhs)
-            else:
-                self.u[m + 1][:] = rhs[:]
+            self.u[m + 1] = prob.solve_system(q, self.u[m + 1], tau[m], rhs)
 
             self.f[m + 1] = prob.f(self.u[m + 1], tau[m])
 
