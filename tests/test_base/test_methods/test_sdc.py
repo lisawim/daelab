@@ -86,7 +86,7 @@ def test_attributes_are_initialized_correctly():
     assert sdc.quad_type == quad_type
     assert sdc.QD_type == QD_type
     assert sdc.node_type == node_type
-    assert sdc.right_is_node == True
+    assert sdc.right_is_node
     assert sdc.u is None
     assert sdc.f is None
 
@@ -216,13 +216,16 @@ def test_step_update_returns_a_copy_of_value_at_last_node():
     problem = DummyDAE()
     sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
 
-    assert sdc.right_is_node == True
+    assert sdc.right_is_node
 
     sdc = sdc.bind(problem)
 
     rng = np.random.default_rng(seed=0)
     for m in range(sdc.num_nodes + 1):
-        val_diff, val_alg = rng.random(problem.nvars_diff), rng.random(problem.nvars_alg)
+        val_diff, val_alg = (
+            rng.random(problem.nvars_diff),
+            rng.random(problem.nvars_alg),
+        )
         sdc.u[m] = (val_diff, val_alg)
 
         if m == sdc.num_nodes:

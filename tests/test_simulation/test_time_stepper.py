@@ -94,7 +94,7 @@ def test_step_updates_solution_of_index_two_problem_to_desired_accuracy():
 
     t0, dt = 0.0, 0.01
     u_init = prob.u_exact(t0)
-    u1 = stepper.step(u_init, t0, dt)
+    stepper.step(u_init, t0, dt)
 
     tau = [t0 + dt * node for node in stub.nodes]
 
@@ -110,8 +110,12 @@ def test_step_updates_solution_of_index_two_problem_to_desired_accuracy():
         assert np.allclose(u_init.diff, u_list[m].diff, rtol=0.0, atol=1e-14)
         assert np.allclose(u_init.alg, u_list[m].alg, rtol=0.0, atol=1e-14)
 
-        assert np.allclose(prob.f_diff(u_init, tau[m - 1]), f_list[m].diff, rtol=0.0, atol=1e-14)
-        assert np.allclose(prob.f_alg(u_init, tau[m - 1]), f_list[m].alg, rtol=0.0, atol=1e-14)
+        assert np.allclose(
+            prob.f_diff(u_init, tau[m - 1]), f_list[m].diff, rtol=0.0, atol=1e-14
+        )
+        assert np.allclose(
+            prob.f_alg(u_init, tau[m - 1]), f_list[m].alg, rtol=0.0, atol=1e-14
+        )
 
     assert len(stub.calls_update_node_values) == maxiter
     u_list, f_list, t, dt = stub.calls_update_node_values[-1]
@@ -121,7 +125,7 @@ def test_step_updates_solution_of_index_two_problem_to_desired_accuracy():
 
     assert len(stub.calls_compute_residual) == maxiter
     res = stub.calls_compute_residual.copy()
-    assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:])), res
+    assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:], strict=False))
 
     assert len(stub.calls_step_update) == 1
     u_step = stub.calls_step_update[0]
@@ -140,7 +144,7 @@ def test_step_updates_solution_of_index_one_problem_to_desired_accuracy(num_node
 
     t0, dt = 0.0, 0.01
     u_init = prob.u_exact(t0)
-    u1 = stepper.step(u_init, t0, dt)
+    stepper.step(u_init, t0, dt)
 
     tau = [t0 + dt * node for node in stub.nodes]
 
@@ -156,8 +160,12 @@ def test_step_updates_solution_of_index_one_problem_to_desired_accuracy(num_node
         assert np.allclose(u_init.diff, u_list[m].diff, rtol=0.0, atol=1e-14)
         assert np.allclose(u_init.alg, u_list[m].alg, rtol=0.0, atol=1e-14)
 
-        assert np.allclose(prob.f_diff(u_init, tau[m - 1]), f_list[m].diff, rtol=0.0, atol=1e-14)
-        assert np.allclose(prob.f_alg(u_init, tau[m - 1]), f_list[m].alg, rtol=0.0, atol=1e-14)
+        assert np.allclose(
+            prob.f_diff(u_init, tau[m - 1]), f_list[m].diff, rtol=0.0, atol=1e-14
+        )
+        assert np.allclose(
+            prob.f_alg(u_init, tau[m - 1]), f_list[m].alg, rtol=0.0, atol=1e-14
+        )
 
     assert len(stub.calls_update_node_values) == maxiter
     u_list, f_list, t, dt = stub.calls_update_node_values[-1]
@@ -167,7 +175,7 @@ def test_step_updates_solution_of_index_one_problem_to_desired_accuracy(num_node
 
     assert len(stub.calls_compute_residual) == maxiter
     res = stub.calls_compute_residual.copy()
-    assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:])), res
+    assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:], strict=False))
 
     assert len(stub.calls_step_update) == 1
     u_step = stub.calls_step_update[0]
