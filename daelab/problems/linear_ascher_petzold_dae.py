@@ -219,7 +219,7 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
 
             # Newton update
             dx = np.linalg.solve(dg, g)
-            print("dx:", dx)
+
             u.diff[:] -= dx[:2]
             u.alg[0] -= dx[2]
 
