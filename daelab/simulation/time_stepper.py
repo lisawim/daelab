@@ -1,3 +1,5 @@
+import numpy as np
+
 from daelab.base.datatypes.array import Array
 from daelab.base.datatypes.semiexplicit import SemiexplicitArray
 from daelab.base.problems.dae_problem import DAEProblem
@@ -24,13 +26,16 @@ class TimeStepper:
     def step(self, u0: Array | SemiexplicitArray, t: float, dt: float):
         """Executes a single time step of size dt."""
 
-        # method.u[0] = u0
+        self.method.u[0] = u0.copy()
+        self.method.init_node_values(t, dt)
 
-        # method.init_node_values(self, u0)
+        k, residual = 0, np.inf
+        while k < self.maxiter and not residual < self.restol:
+            self.method.update_node_values(t, dt)
 
-        # Update of the numerical solution at nodes
-        # method.update_node_values()
+            residual = self.method.compute_residual(dt)
 
-        # Performs a collocation update if the method is not stiffly accurate
-        # method.step_update()
-        raise NotImplementedError("step is not yet implemented.")
+            k += 1
+
+        u_step = self.method.step_update()
+        return u_step
