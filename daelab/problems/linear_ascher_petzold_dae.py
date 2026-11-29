@@ -1,5 +1,6 @@
 import numpy as np
 
+from daelab.base.errors.errors import NewtonError
 from daelab.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
 
 
@@ -49,8 +50,6 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         Tolerance for Newton's method.
     newton_maxiter : int, float
         Number of maximum Newton iterations.
-    stop_at_nan : bool, optional
-        Flag to decide if Newton is stopped as soon as nan values arise.
     stop_at_maxiter : bool, optional
         Flag to decide if simulation is stopped if maximum number of Newton
         iterations is reached.
@@ -63,8 +62,6 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         Tolerance for Newton's method.
     newton_maxiter : int, float
         Number of maximum Newton iterations.
-    stop_at_nan : bool, optional
-        Flag to decide if Newton is stopped as soon as nan values arise.
     stop_at_maxiter : bool, optional
         Flag to decide if simulation is stopped if maximum number of Newton
         iterations is reached.
@@ -86,7 +83,6 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         name="Linear Ascher-Petzold DAE",
         newton_tol=1e-13,
         newton_maxiter=10,
-        stop_at_nan=True,
         stop_at_maxiter=False,
     ):
         """Initialization routine."""
@@ -103,7 +99,6 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
 
         self.newton_tol = newton_tol
         self.newton_maxiter = newton_maxiter
-        self.stop_at_nan = stop_at_nan
         self.stop_at_maxiter = stop_at_maxiter
 
     def f_diff(self, u, t):
@@ -186,13 +181,12 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
 
         Raises
         ------
-        Exception
+        NewtonError
             If Newton's method computed nan values or if Newton's method
             didn't converge to a solution with desired tolerance.
         """
         u = u0.copy()
 
-        # Start newton iteration
         n = 0
         res = 99
         while n < self.newton_maxiter:
@@ -201,9 +195,8 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
             g_diff, g_alg = u.diff - factor * f_diff - rhs.diff, f_alg
             g = np.concatenate((g_diff, g_alg))
 
-            # If g is close to 0, then we are done
+            # Check if g is close to zero
             res = np.linalg.norm(g, np.inf)
-
             if res < self.newton_tol:
                 break
 
@@ -224,23 +217,21 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
                 ]
             )
 
-            # Newton update: u1 = u0 - g/dg
+            # Newton update
             dx = np.linalg.solve(dg, g)
-
+            print("dx:", dx)
             u.diff[:] -= dx[:2]
             u.alg[0] -= dx[2]
 
             n += 1
 
-        if np.isnan(res) and self.stop_at_nan:
-            raise Exception(f"Newton computed nan after {n} iterations.")
-        elif np.isnan(res):
-            self.logger.warning(f"Newton computed nan values after {n} iterations.")
+        if not np.isfinite(res):
+            raise NewtonError(f"Newton computed infinite values after {n} iteration(s).")
 
         if n == self.newton_maxiter:
             msg = f"Newton did not converge after {n} iterations, error is {res:.4f}."
             if self.stop_at_maxiter:
-                raise Exception(msg)
+                raise NewtonError(msg)
             else:
                 self.logger.warning(msg)
 
