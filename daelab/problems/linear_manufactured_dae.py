@@ -141,7 +141,7 @@ class LinearManufacturedDAE(SemiexplicitDAEProblem):
 
         Returns
         -------
-        float
+        SemiexplicitArray
             Exact solution of `u` at time `t`.
         """
         u = self.dtype_u(self.init)

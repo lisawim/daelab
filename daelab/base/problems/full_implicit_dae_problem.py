@@ -57,6 +57,9 @@ class FullimplicitDAEProblem(DAEProblem, ABC):
     dtype_u = Array
     dtype_f = Array
 
+    dtype_u = Array
+    dtype_f = Array
+
     def __init__(
         self,
         nvars: tuple[int, ...],
