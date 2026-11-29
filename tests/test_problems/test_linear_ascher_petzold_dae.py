@@ -112,7 +112,7 @@ def test_solve_system_handles_the_run_setting_stop_at_maxiter(caplog, stop_at_ma
     u0[:], rhs[:] = (x0, z0), (x0, z0)
 
     dt = 0.001
-    match = f"Newton did not converge after 1 iterations, error is 0.0010."
+    match = "Newton did not converge after 1 iterations, error is 0.0010."
     if stop_at_maxiter:
         with pytest.raises(Exception, match=match):
             prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
@@ -138,7 +138,7 @@ def test_solve_system_handles_correctly_if_nan_values_arise(monkeypatch):
     dt = 0.01
     match = "Newton computed infinite values after 2 iteration(s)."
     with pytest.raises(NewtonError, match=re.escape(match)):
-        u = prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
+        prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
 
 
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])

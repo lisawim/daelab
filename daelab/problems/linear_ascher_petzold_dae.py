@@ -226,7 +226,9 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
             n += 1
 
         if not np.isfinite(res):
-            raise NewtonError(f"Newton computed infinite values after {n} iteration(s).")
+            raise NewtonError(
+                f"Newton computed infinite values after {n} iteration(s)."
+            )
 
         if n == self.newton_maxiter:
             msg = f"Newton did not converge after {n} iterations, error is {res:.4f}."
