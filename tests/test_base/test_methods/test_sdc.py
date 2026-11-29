@@ -86,8 +86,15 @@ def test_attributes_are_initialized_correctly():
     assert sdc.quad_type == quad_type
     assert sdc.QD_type == QD_type
     assert sdc.node_type == node_type
+    assert sdc.right_is_node == True
     assert sdc.u is None
     assert sdc.f is None
+
+
+def test_init_raises_value_error_if_quad_type_is_not_radau_right():
+    match = "Use 'RADAU-RIGHT'. Other quadrature types cannot be used yet."
+    with pytest.raises(ValueError, match=match):
+        SDCMethod(num_nodes=3, quad_type="LOBATTO", QD_type="LU")
 
 
 def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
@@ -205,11 +212,31 @@ def test_update_node_values_should_raise_not_implemented_error():
         sdc.update_node_values()
 
 
-def test_step_update_should_raise_not_implemented_error():
+def test_step_update_returns_a_copy_of_value_at_last_node():
+    problem = DummyDAE()
     sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
-    err_msg_match = r"Subclasses must implement step_update\(\)."
-    with pytest.raises(NotImplementedError, match=err_msg_match):
-        sdc.step_update()
+
+    assert sdc.right_is_node == True
+
+    sdc = sdc.bind(problem)
+
+    rng = np.random.default_rng(seed=0)
+    for m in range(sdc.num_nodes + 1):
+        val_diff, val_alg = rng.random(problem.nvars_diff), rng.random(problem.nvars_alg)
+        sdc.u[m] = (val_diff, val_alg)
+
+        if m == sdc.num_nodes:
+            snapshot = problem.dtype_u(problem.init)
+            snapshot[:] = (val_diff, val_alg)
+
+    u_step = sdc.step_update()
+
+    assert u_step is not sdc.u[-1]
+    assert not np.shares_memory(u_step, sdc.u[-1])
+    assert np.allclose(u_step.diff, sdc.u[-1].diff, rtol=0.0, atol=1e-14)
+    assert np.allclose(u_step.alg, sdc.u[-1].alg, rtol=0.0, atol=1e-14)
+    assert np.allclose(u_step.diff, snapshot.diff, rtol=0.0, atol=1e-14)
+    assert np.allclose(u_step.alg, snapshot.alg, rtol=0.0, atol=1e-14)
 
 
 @pytest.mark.parametrize("QD_type", ["BE", "LU", "VDHS", "MIN3", "MIN-SR-FLEX"])

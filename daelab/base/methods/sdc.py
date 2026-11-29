@@ -53,10 +53,17 @@ class SDCMethod(Method):
         if num_nodes < 2:
             raise ValueError("num_nodes must be greater than or equal to two!")
 
+        if quad_type not in ["RADAU-RIGHT"]:
+            raise ValueError(
+                "Use 'RADAU-RIGHT'. Other quadrature types cannot be used yet."
+            )
+
         self.num_nodes = num_nodes
         self.quad_type = quad_type
         self.QD_type = QD_type
         self.node_type = node_type
+
+        self.right_is_node = quad_type in ["RADAU-RIGHT"]
 
         self.nodes, self.weights, self.Q, self.coll = self._generate_coefficients()
 
@@ -180,4 +187,6 @@ class SDCMethod(Method):
 
     def step_update(self):
         """Updates the step by computing the value at last node."""
-        raise NotImplementedError("Subclasses must implement step_update().")
+        if self.right_is_node:
+            u_step = self.u[-1].copy()
+            return u_step
