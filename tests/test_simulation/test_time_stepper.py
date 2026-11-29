@@ -46,6 +46,16 @@ class StubMethod(ConstrainedSDC):
         self.calls_step_update.append(u_step.copy())
 
 
+def test_init_should_raise_value_error_if_maxiter_is_negative():
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+
+    match = "maxiter cannot be negative! Set a positive value."
+    with pytest.raises(ValueError, match=match):
+        TimeStepper(
+            problem=DummyImplicitDAE(nvars=(3, 64)), method=sdc, maxiter=-5, restol=-1
+        )
+
+
 def test_method_should_independent_node_lists_for_different_problems():
     sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
 
