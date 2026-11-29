@@ -190,3 +190,7 @@ class SDCMethod(Method):
         if self.right_is_node:
             u_step = self.u[-1].copy()
             return u_step
+
+        raise ValueError(
+            "Use 'RADAU-RIGHT'. Collocation updates cannot be performed yet."
+        )

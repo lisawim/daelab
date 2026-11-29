@@ -20,6 +20,14 @@ class DummyQDeltaGenerator:
         return np.array([[0.0, 1.0, 2.0], [0.0, 0.0, 4.0], [0.0, 0.0, 0.0]])
 
 
+class MockMethod:
+    def __init__(self, num_nodes, quad_type, QD_type):
+        self.num_nodes = num_nodes
+        self.QD_type = QD_type
+        self.quad_type = quad_type
+        self.right_is_node = True
+
+
 class DummyDAE(SemiexplicitDAEProblem):
     def __init__(
         self,
@@ -240,6 +248,20 @@ def test_step_update_returns_a_copy_of_value_at_last_node():
     assert np.allclose(u_step.alg, sdc.u[-1].alg, rtol=0.0, atol=1e-14)
     assert np.allclose(u_step.diff, snapshot.diff, rtol=0.0, atol=1e-14)
     assert np.allclose(u_step.alg, snapshot.alg, rtol=0.0, atol=1e-14)
+
+
+def test_step_update_raises_value_error_if_quad_type_is_not_radau_right(monkeypatch):
+    problem = DummyDAE()
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+
+    assert sdc.right_is_node
+
+    sdc = sdc.bind(problem)
+
+    monkeypatch.setattr(sdc, "right_is_node", False)
+    match = "Use 'RADAU-RIGHT'. Collocation updates cannot be performed yet."
+    with pytest.raises(ValueError, match=match):
+        sdc.step_update()
 
 
 @pytest.mark.parametrize("QD_type", ["BE", "LU", "VDHS", "MIN3", "MIN-SR-FLEX"])
