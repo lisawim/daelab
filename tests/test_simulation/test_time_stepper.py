@@ -181,3 +181,20 @@ def test_step_updates_solution_of_index_one_problem_to_desired_accuracy(num_node
     u_step = stub.calls_step_update[0]
     assert np.allclose(u_step.diff, u_list[-1].diff, rtol=0.0, atol=1e-14)
     assert np.allclose(u_step.alg, u_list[-1].alg, rtol=0.0, atol=1e-14)
+
+
+def test_step_while_loop_accounts_set_restol():
+    stub = StubMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="LU")
+    problem = LinearAscherPetzoldDAE()
+
+    maxiter, restol = 15, 1e-7
+    stepper = TimeStepper(problem=problem, method=stub, maxiter=maxiter, restol=restol)
+    prob, _method = stepper.problem, stepper.method
+
+    t0, dt = 0.0, 0.01
+    u_init = prob.u_exact(t0)
+    stepper.step(u_init, t0, dt)
+
+    assert len(stub.calls_compute_residual) < maxiter
+    res = stub.calls_compute_residual.copy()
+    assert all(r1 <= r0 or r1 < restol for r0, r1 in zip(res, res[1:], strict=False))
