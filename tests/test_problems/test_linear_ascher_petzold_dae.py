@@ -1,3 +1,4 @@
+import logging
 import numpy as np
 import pytest
 
@@ -94,7 +95,7 @@ def test_solve_system_accurately_solves_the_node_system():
 
 
 @pytest.mark.parametrize("stop_at_maxiter", [True, False])
-def test_solve_system_handles_the_run_setting_stop_at_maxiter(stop_at_maxiter):
+def test_solve_system_handles_the_run_setting_stop_at_maxiter(caplog, stop_at_maxiter):
     prob = make_problem_with_newton_params(
         newton_maxiter=1, stop_at_maxiter=stop_at_maxiter
     )
@@ -106,10 +107,36 @@ def test_solve_system_handles_the_run_setting_stop_at_maxiter(stop_at_maxiter):
     u0[:], rhs[:] = (x0, z0), (x0, z0)
 
     dt = 0.001
+    match = f"Newton did not converge after 1 iterations, error is 0.0010."
     if stop_at_maxiter:
-        match = f"Newton did not converge after 1 iterations, error is 0.001."
         with pytest.raises(Exception, match=match):
             prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
+    else:
+        with caplog.at_level(logging.WARNING):
+            prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
+
+        assert match in caplog.text
+
+
+@pytest.mark.parametrize("stop_at_nan", [True, False])
+def test_solve_system_handles_correctly_if_nan_values_arise(stop_at_nan):
+    prob = make_problem_with_newton_params(
+        newton_maxiter=1, stop_at_nan=stop_at_nan
+    )
+    t0 = 0.0
+
+    u_init = prob.dtype_u(prob.init)
+    u_init[:] = ((-50.0, -1.0), -5.0)
+    x0, z0 = u_init
+
+    u0, rhs = prob.dtype_u(prob.init), prob.dtype_u(prob.init)
+    u0[:], rhs[:] = (x0, z0), (x0, z0)
+
+    dt = 50.0
+    match = f"Newton did not converge after 1 iterations, error is 0.0010."
+    u = prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
+    print(u.diff[:], u.alg[:])
+
 
 
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])

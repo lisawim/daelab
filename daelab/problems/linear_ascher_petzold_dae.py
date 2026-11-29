@@ -235,16 +235,14 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         if np.isnan(res) and self.stop_at_nan:
             raise Exception(f"Newton computed nan after {n} iterations.")
         elif np.isnan(res):
-            print(f"Newton computed nan values after {n} iterations.")
+            self.logger.warning(f"Newton computed nan values after {n} iterations.")
 
         if n == self.newton_maxiter:
             msg = f"Newton did not converge after {n} iterations, error is {res:.4f}."
             if self.stop_at_maxiter:
-                print("raise")
                 raise Exception(msg)
             else:
-                print("not raise")
-                print(msg)
+                self.logger.warning(msg)
 
         solution = self.dtype_u(self.init)
         solution[:] = u
