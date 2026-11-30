@@ -2,9 +2,9 @@ import numpy as np
 import operator
 import pytest
 
-from daelab.base.datatypes.array import Array
-from daelab.base.datatypes.node_list import _shapes, NodeList
-from daelab.base.datatypes.semiexplicit import SemiexplicitArray
+from daelab.impl.base.datatypes.array import Array
+from daelab.impl.base.datatypes.node_list import _shapes, NodeList
+from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
 
 NVARS_DIFF = (2, 3, 4)
 NVARS_ALG = (1, 3, 4)

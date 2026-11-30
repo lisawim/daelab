@@ -1,6 +1,6 @@
 import operator
 
-from daelab.base.datatypes.arithmetic import ArithmeticMethods
+from daelab.impl.base.datatypes.arithmetic import ArithmeticMethods
 
 
 class DummyMethod(ArithmeticMethods):

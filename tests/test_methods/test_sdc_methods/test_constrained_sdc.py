@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from daelab.base.datatypes.node_list import NodeList
-from daelab.base.datatypes.semiexplicit import SemiexplicitArray
-from daelab.base.methods.sdc import SDCMethod
-from daelab.methods.sdc_methods.constrained_sdc import ConstrainedSDC
-from daelab.problems.linear_manufactured_dae import LinearManufacturedDAE
-from daelab.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
+from daelab.impl.base.datatypes.node_list import NodeList
+from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
+from daelab.impl.base.methods.sdc import SDCMethod
+from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
+from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
+from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
 
 
 class ConstantRhsProblem:

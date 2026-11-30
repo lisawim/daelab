@@ -3,12 +3,15 @@ import operator
 import pytest
 import re
 
-from daelab.base.datatypes.node_list import NodeList
-from daelab.base.datatypes.partitioned import (
+from daelab.impl.base.datatypes.node_list import NodeList
+from daelab.impl.base.datatypes.partitioned import (
     PartitionedArray,
     IMEXArray,
 )
-from daelab.base.datatypes.semiexplicit import SemiexplicitArray, SemiexplicitIMEXArray
+from daelab.impl.base.datatypes.semiexplicit import (
+    SemiexplicitArray,
+    SemiexplicitIMEXArray,
+)
 
 NVARS_DIFF = (2, 3, 4)
 NVARS_ALG = (1, 3, 4)

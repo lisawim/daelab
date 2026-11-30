@@ -1,9 +1,9 @@
 import numpy as np
 
-from daelab.base.datatypes.array import Array
-from daelab.base.datatypes.semiexplicit import SemiexplicitArray
-from daelab.base.problems.dae_problem import DAEProblem
-from daelab.base.methods.method import Method
+from daelab.impl.base.datatypes.array import Array
+from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
+from daelab.impl.base.problems.dae_problem import DAEProblem
+from daelab.impl.base.methods.method import Method
 
 
 class TimeStepper:

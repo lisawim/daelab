@@ -1,7 +1,7 @@
 import numpy as np
 
-from daelab.base.errors.errors import NewtonError
-from daelab.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
+from daelab.impl.base.errors.errors import NewtonError
+from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
 
 
 class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):

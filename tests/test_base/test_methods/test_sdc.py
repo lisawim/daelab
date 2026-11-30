@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from daelab.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
-from daelab.base.datatypes.node_list import NodeList
+from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
+from daelab.impl.base.datatypes.node_list import NodeList
 from tests.test_base.test_problems.test_full_implicit_dae_problem import (
     DummyImplicitDAE,
 )
-from daelab.base.methods.sdc import SDCMethod
+from daelab.impl.base.methods.sdc import SDCMethod
 
 from qmat import QDELTA_GENERATORS
 from qmat.qcoeff.collocation import Collocation

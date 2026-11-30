@@ -3,9 +3,9 @@ import numpy as np
 import pytest
 import re
 
-from daelab.base.datatypes.semiexplicit import SemiexplicitArray
-from daelab.base.errors.errors import NewtonError
-from daelab.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
+from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
+from daelab.impl.base.errors.errors import NewtonError
+from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
 
 
 def u_of(problem, x, z):

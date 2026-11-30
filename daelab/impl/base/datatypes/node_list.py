@@ -1,6 +1,6 @@
 import numpy as np
 
-from daelab.base.datatypes.arithmetic import ArithmeticMethods
+from daelab.impl.base.datatypes.arithmetic import ArithmeticMethods
 
 
 def _shapes(init):

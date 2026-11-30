@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from daelab.base.datatypes.semiexplicit import SemiexplicitArray
-from daelab.problems.linear_manufactured_dae import LinearManufacturedDAE
+from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
+from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
 
 
 def test_attributes_are_initialized_by_default_after_instantiation():

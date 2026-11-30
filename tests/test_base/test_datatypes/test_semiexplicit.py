@@ -1,9 +1,12 @@
 import numpy as np
 import pytest
 
-from daelab.base.datatypes.array import Array
-from daelab.base.datatypes.partitioned import IMEXArray
-from daelab.base.datatypes.semiexplicit import SemiexplicitArray, SemiexplicitIMEXArray
+from daelab.impl.base.datatypes.array import Array
+from daelab.impl.base.datatypes.partitioned import IMEXArray
+from daelab.impl.base.datatypes.semiexplicit import (
+    SemiexplicitArray,
+    SemiexplicitIMEXArray,
+)
 
 INIT = ((2, 3, 4), (1, 3, 4), float)
 

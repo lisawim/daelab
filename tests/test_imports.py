@@ -1,6 +1,6 @@
 import daelab
-import daelab.problems
-import daelab.methods
+import daelab.impl.problems
+import daelab.impl.methods
 
 
 def test_package_import():
@@ -8,8 +8,8 @@ def test_package_import():
 
 
 def test_problems_import():
-    assert daelab.problems is not None
+    assert daelab.impl.problems is not None
 
 
 def test_methods_import():
-    assert daelab.methods is not None
+    assert daelab.impl.methods is not None

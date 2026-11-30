@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 
-from daelab.base.datatypes.semiexplicit import SemiexplicitArray
-from daelab.base.problems.dae_problem import DAEProblem
+from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
+from daelab.impl.base.problems.dae_problem import DAEProblem
 
 
 class SemiexplicitDAEProblem(DAEProblem, ABC):
