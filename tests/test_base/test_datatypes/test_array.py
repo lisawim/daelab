@@ -2,8 +2,8 @@ import numpy as np
 import operator
 import pytest
 
-from daelab.base.datatypes.arithmetic import ArithmeticMethods
-from daelab.base.datatypes.array import Array
+from daelab.impl.base.datatypes.arithmetic import ArithmeticMethods
+from daelab.impl.base.datatypes.array import Array
 
 OPERATORS = [operator.add, operator.sub, operator.mul, operator.truediv]
 

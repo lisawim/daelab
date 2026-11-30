@@ -1,6 +1,6 @@
 import numpy as np
 
-from daelab.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
+from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
 
 
 class LinearManufacturedDAE(SemiexplicitDAEProblem):

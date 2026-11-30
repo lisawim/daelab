@@ -1,5 +1,5 @@
-from daelab.base.datatypes.node_list import NodeList
-from daelab.base.methods.sdc import SDCMethod
+from daelab.impl.base.datatypes.node_list import NodeList
+from daelab.impl.base.methods.sdc import SDCMethod
 
 
 class ConstrainedSDC(SDCMethod):

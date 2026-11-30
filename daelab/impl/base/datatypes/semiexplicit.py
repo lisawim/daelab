@@ -1,5 +1,5 @@
-from daelab.base.datatypes.array import Array
-from daelab.base.datatypes.partitioned import PartitionedArray, IMEXArray
+from daelab.impl.base.datatypes.array import Array
+from daelab.impl.base.datatypes.partitioned import PartitionedArray, IMEXArray
 
 
 class SemiexplicitArray(PartitionedArray):

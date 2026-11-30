@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 import copy
 
-from daelab.base.problems.dae_problem import DAEProblem
+from daelab.impl.base.problems.dae_problem import DAEProblem
 
 
 class Method(ABC):

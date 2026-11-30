@@ -1,9 +1,9 @@
 import pytest
 
-from daelab.base.methods.method import Method
-from daelab.base.methods.sdc import SDCMethod
-from daelab.base.problems.dae_problem import DAEProblem
-from daelab.problems.linear_manufactured_dae import LinearManufacturedDAE
+from daelab.impl.base.methods.method import Method
+from daelab.impl.base.methods.sdc import SDCMethod
+from daelab.impl.base.problems.dae_problem import DAEProblem
+from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
 from tests.test_base.test_problems.test_semi_explicit_dae_problem import (
     DummySemiexplicitDAE,
 )

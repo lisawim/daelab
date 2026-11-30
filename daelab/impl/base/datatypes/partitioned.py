@@ -1,8 +1,8 @@
 import numpy as np
 
-from daelab.base.datatypes.arithmetic import ArithmeticMethods
-from daelab.base.datatypes.array import Array
-from daelab.base.datatypes.node_list import NodeList
+from daelab.impl.base.datatypes.arithmetic import ArithmeticMethods
+from daelab.impl.base.datatypes.array import Array
+from daelab.impl.base.datatypes.node_list import NodeList
 
 
 class PartitionedArray(ArithmeticMethods):

@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from daelab.base.methods.sdc import SDCMethod
-from daelab.base.problems.full_implicit_dae_problem import FullimplicitDAEProblem
-from daelab.methods.sdc_methods.constrained_sdc import ConstrainedSDC
-from daelab.problems.linear_manufactured_dae import LinearManufacturedDAE
-from daelab.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
-from daelab.simulation.time_stepper import TimeStepper
+from daelab.impl.base.methods.sdc import SDCMethod
+from daelab.impl.base.problems.full_implicit_dae_problem import FullimplicitDAEProblem
+from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
+from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
+from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
+from daelab.impl.simulation.time_stepper import TimeStepper
 from tests.test_base.test_problems.test_full_implicit_dae_problem import (
     DummyImplicitDAE,
 )
