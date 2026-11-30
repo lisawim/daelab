@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from daelab.impl.base.datatypes.array import Array

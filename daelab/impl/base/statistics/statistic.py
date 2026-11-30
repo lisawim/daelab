@@ -32,3 +32,15 @@ def statistic(name, when="post_step"):
         return Statistic(name, when, func)
 
     return wrap
+
+
+GENERAL_DEFAULT = (
+    Statistic("residual", "post_iteration", lambda state: state.residual),
+    Statistic("niter", "post_step", lambda state: state.iteration),
+    Statistic("converged", "post_step", lambda state: state.converged),
+    Statistic("runtime", "post_run", lambda state: state.elapsed),
+)
+
+OPTIONAL = {
+    "u": Statistic("u", "post_step", lambda state: state.u.copy()),
+}
