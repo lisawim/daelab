@@ -1,4 +1,10 @@
-from daelab.impl.base.statistics.statistic import Statistic, GENERAL_DEFAULT, OPTIONAL
+from daelab.impl.base.statistics.run_stats import Record, RunStats
+from daelab.impl.base.statistics.statistic import (
+    Statistic,
+    GENERAL_DEFAULT,
+    OPTIONAL,
+    EVENTS,
+)
 
 
 class StatsCollector:
@@ -21,6 +27,34 @@ class StatsCollector:
                 raise ValueError(f"Statistic {name!r} is registered more than once.")
 
         self.statistics = tuple(statistics)
+
+        self._records = {name: [] for name in names}
+
+    def collect(self, event, state):
+        """Evaluates all statistics that are registered for ``event``."""
+
+        if event not in EVENTS:
+            raise ValueError(f"Unknown event {event!r}. Choose from {EVENTS}.")
+
+        time = state.t if event.startswith("pre") else state.time
+        for stat in self.statistics:
+            if event not in stat.events:
+                continue
+            try:
+                value = stat.func(state)
+            except Exception as error:
+                raise RuntimeError(
+                    f"Statistic {stat.name!r} failed at {event!r} "
+                    f"(step {state.step}, iteration {state.iteration}): {error}"
+                ) from error
+            self._records[stat.name].append(
+                Record(state.step, state.iteration, time, value, event)
+            )
+
+    def result(self):
+        """Returns the logged values."""
+
+        return RunStats(self._records)
 
     @staticmethod
     def _resolve(item, already_registered):
