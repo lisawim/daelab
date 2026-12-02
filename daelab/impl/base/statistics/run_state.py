@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import numpy as np
 
 from daelab.impl.base.datatypes.array import Array
 from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
@@ -18,7 +19,7 @@ class RunState:
     t: float = 0.0
     dt: float = 0.0
     iteration: int = 0
-    residual: float = None
+    residual: float = np.nan
     u: Array | SemiexplicitArray = None
     converged: bool = False
     elapsed: float = 0.0

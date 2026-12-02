@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from daelab.impl.base.statistics.run_state import RunState
@@ -12,7 +13,7 @@ def test_defaults():
     assert state.t == 0.0
     assert state.dt == 0.0
     assert state.iteration == 0
-    assert state.residual is None
+    assert state.residual is np.nan
     assert state.u is None
     assert not state.converged
     assert state.elapsed == 0.0

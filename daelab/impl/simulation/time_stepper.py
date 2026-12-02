@@ -4,6 +4,8 @@ from daelab.impl.base.datatypes.array import Array
 from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
 from daelab.impl.base.problems.dae_problem import DAEProblem
 from daelab.impl.base.methods.method import Method
+from daelab.impl.base.statistics.collector import StatsCollector
+from daelab.impl.base.statistics.run_state import RunState
 
 
 class TimeStepper:
@@ -60,19 +62,48 @@ class TimeStepper:
         """Getter for the problem."""
         return self.method.problem
 
-    def step(self, u0: Array | SemiexplicitArray, t: float, dt: float):
+    def step(
+        self,
+        u0: Array | SemiexplicitArray,
+        t: float,
+        dt: float,
+        collector: StatsCollector = None,
+        state: RunState | None = None,
+    ):
         """Executes a single time step of size dt."""
+
+        if state is None:
+            state = RunState(problem=self.problem, method=self.method)
+
+        state.t, state.dt, state.iteration = t, dt, 0
+        state.residual, state.converged, state.u = np.nan, False, u0.copy()
+        self._collect(collector, "pre_step", state)
 
         self.method.u[0] = u0.copy()
         self.method.init_node_values(t, dt)
 
         k, residual = 0, np.inf
         while k < self.maxiter and not residual < self.restol:
+            state.iteration = k
+
+            self._collect(collector, "pre_iteration", state)
             self.method.update_node_values(t, dt)
 
             residual = self.method.compute_residual(dt)
 
             k += 1
+            state.iteration, state.residual = k, residual
+            self._collect(collector, "post_iteration", state)
 
         u_step = self.method.step_update()
+
+        state.u = u_step.copy()
+        state.converged = bool(k >= self.maxiter or residual < self.restol)
+        self._collect(collector, "post_step", state)
+
         return u_step
+
+    @staticmethod
+    def _collect(collector, event, state):
+        if collector is not None:
+            return collector.collect(event, state)

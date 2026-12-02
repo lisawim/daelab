@@ -44,6 +44,7 @@ class StubMethod(ConstrainedSDC):
     def step_update(self):
         u_step = super().step_update()
         self.calls_step_update.append(u_step.copy())
+        return u_step
 
 
 def test_init_should_raise_value_error_if_maxiter_is_negative():
