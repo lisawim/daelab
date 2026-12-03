@@ -58,7 +58,7 @@ class IMEXSDCMethod(SDCMethod):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
-            QD_type=QI_type,
+            QD_type="PIC",
             node_type=node_type,
         )
 
