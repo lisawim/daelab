@@ -21,9 +21,10 @@ class FakeProblem(FullimplicitDAEProblem):
 class FakeStepper:
     def __init__(self, problem, method=None):
         self.problem = problem
+        self.method = method
         self.calls = []
 
-    def step(self, u0, t, dt):
+    def step(self, u0, t, dt, collector=None, state=None):
         u0[...] = u0 + 1
         self.calls.append((u0, t, dt))
         return u0.copy()
@@ -148,7 +149,7 @@ def test_simulation_updates_the_u_value(t0, dt, t_end, n_steps):
     u0[...] = 1
 
     sim = Simulation(stepper, t0=t0, dt=dt, t_end=t_end, u0=u0)
-    u_end = sim.run()
+    u_end, _ = sim.run()
 
     for n, call in enumerate(sim.stepper.calls):
         assert np.allclose(call[0], u0 + n + 1, rtol=0.0, atol=1e-14)
@@ -238,8 +239,8 @@ def test_simulation_run_twice_gives_the_same_result():
     u0[...] = 1
 
     sim = Simulation(stepper, t0=0.0, dt=0.1, t_end=1.1, u0=u0)
-    u_first = sim.run()
-    u_second = sim.run()
+    u_first, _ = sim.run()
+    u_second, _ = sim.run()
 
     np.allclose(u_first, u0 + 11, rtol=0.0, atol=1e-14)
     np.allclose(u_first, u_second, rtol=0.0, atol=1e-14)
@@ -253,7 +254,7 @@ def test_simulation_run_reaches_exact_solution_at_t_end_for_index_two_problem():
     u0 = stepper.problem.u_exact(t0)
     sim = Simulation(stepper, t0=t0, dt=dt, t_end=t_end, u0=u0)
 
-    u_end = sim.run()
+    u_end, _ = sim.run()
     assert isinstance(u_end, SemiexplicitArray)
 
     prob = sim.stepper.problem
@@ -270,7 +271,7 @@ def test_simulation_run_reaches_exact_solution_at_t_end_for_index_one_problem():
     u0 = stepper.problem.u_exact(t0)
     sim = Simulation(stepper, t0=t0, dt=dt, t_end=t_end, u0=u0)
 
-    u_end = sim.run()
+    u_end, _ = sim.run()
     assert isinstance(u_end, SemiexplicitArray)
 
     prob = sim.stepper.problem
