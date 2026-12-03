@@ -7,6 +7,7 @@ class Simulation:
     def __init__(
         self,
         stepper: TimeStepper,
+        *,
         t0: float,
         dt: float,
         t_end: float,
@@ -14,15 +15,16 @@ class Simulation:
     ):
         """Initialization routine."""
 
-        if dt < 0.0:
+        if dt <= 0.0:
             raise ValueError("dt must be a positive value.")
 
         if t0 >= t_end:
             raise ValueError("Nothing to do. Please provide t0, t_end with t0 < t_end.")
 
-        if isinstance(u0, stepper.problem.dtype_u):
+        prob = stepper.problem
+        if not isinstance(u0, prob.dtype_u):
             raise TypeError(
-                f"u0 must be of type {stepper.problem.dtype_u}, got {type(u0)}."
+                f"u0 must be of type {prob.dtype_u.__name__}, got {type(u0).__name__}."
             )
 
         self.stepper = stepper
@@ -36,13 +38,14 @@ class Simulation:
         t = self.t0
         while t < self.t_end:
             # Update of time step size
-            dt = min(self.dt, self.t_end - t)
+            last = self.t_end - t <= self.dt * (1 + 1e-8)
+            dt = self.t_end - t if last else self.dt
 
             # Do the step
             u = self.stepper.step(u, t, dt)
 
             # Update current time
-            t += dt
+            t = self.t_end if last else t + dt
 
         u_end = u.copy()
         return u_end
