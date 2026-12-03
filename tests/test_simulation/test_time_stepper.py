@@ -138,8 +138,8 @@ def test_step_updates_solution_of_index_two_problem_to_desired_accuracy():
     res = stub.calls_compute_residual.copy()
     assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:], strict=False))
 
-    assert len(stub.calls_step_update) == 1
-    u_step = stub.calls_step_update[0]
+    assert len(stub.calls_step_update) == maxiter + 1
+    u_step = stub.calls_step_update[-1]
     assert np.allclose(u_step.diff, u_list[-1].diff, rtol=0.0, atol=1e-14)
     assert np.allclose(u_step.alg, u_list[-1].alg, rtol=0.0, atol=1e-14)
 
@@ -188,8 +188,8 @@ def test_step_updates_solution_of_index_one_problem_to_desired_accuracy(num_node
     res = stub.calls_compute_residual.copy()
     assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:], strict=False))
 
-    assert len(stub.calls_step_update) == 1
-    u_step = stub.calls_step_update[0]
+    assert len(stub.calls_step_update) == maxiter + 1
+    u_step = stub.calls_step_update[-1]
     assert np.allclose(u_step.diff, u_list[-1].diff, rtol=0.0, atol=1e-14)
     assert np.allclose(u_step.alg, u_list[-1].alg, rtol=0.0, atol=1e-14)
 

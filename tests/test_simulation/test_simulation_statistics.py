@@ -4,6 +4,7 @@ import pytest
 
 from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
 from daelab.impl.base.problems.full_implicit_dae_problem import FullimplicitDAEProblem
+from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
 from daelab.impl.base.statistics.run_stats import RunStats
 from daelab.impl.base.statistics.statistic import Statistic
 from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
@@ -40,8 +41,8 @@ class FakeStepper:
         return u0.copy()
 
 
-def make_fake_stepper():
-    problem = FakeProblem((1,))
+def make_fake_stepper(problem=None):
+    problem = FakeProblem((1,)) if problem is None else problem
     stepper = FakeStepper(problem=problem)
     return stepper
 
@@ -151,3 +152,69 @@ def test_simulation_run_reaches_exact_solution_at_t_end_for_index_two_problem():
 
     assert len(stats.get("niter")) == 10
     assert stats.get("niter").time == pytest.approx(0.01 * np.arange(1, 11))
+
+
+NAMES = ("algebraic_constraint", "e_global_diff", "e_global_alg")
+
+
+def test_iteration_values_match_niter_and_end_with_the_step_value():
+    stepper = make_stepper_for_index_two_problem()
+    u0 = stepper.problem.u_exact(0.0)
+
+    _, stats = Simulation(stepper, t0=0.0, dt=0.01, t_end=0.02, u0=u0).run()
+
+    for name in NAMES:
+        for step in (0, 1):
+            its = stats.get(name, step=step, event="post_iteration")
+            fin = stats.get(name, step=step, event="post_step")
+
+            assert len(fin) == 1
+            assert len(its) == stats.get("niter", step=step).value[0]
+            assert its.value[-1] == pytest.approx(fin.value[0])
+
+
+def test_global_error_decreases_over_the_iterations():
+    stepper = make_stepper_for_index_two_problem()
+    u0 = stepper.problem.u_exact(0.0)
+
+    _, stats = Simulation(stepper, t0=0.0, dt=0.1, t_end=0.1, u0=u0).run()
+    its = stats.get("e_global_diff", step=0, event="post_iteration").value
+
+    assert len(its) == 10
+    assert its[0] > 10 * its[-1]
+
+
+def test_last_global_errors_equal_the_errors_computed_from_the_result():
+    stepper = make_stepper_for_index_two_problem()
+    prob = stepper.problem
+    u0 = prob.u_exact(0.0)
+
+    u_end, stats = Simulation(stepper, t0=0.0, dt=0.01, t_end=0.04, u0=u0).run()
+    u_ex = prob.u_exact(0.04)
+
+    last_diff = np.max(np.abs(u_end.diff.values - u_ex.diff.values))
+    last_alg = np.max(np.abs(u_end.alg.values - u_ex.alg.values))
+
+    diff = stats.get("e_global_diff", event="post_step")
+    alg = stats.get("e_global_alg", event="post_step")
+
+    assert len(diff) == 4
+    assert len(alg) == 4
+    assert diff.value[-1] == pytest.approx(last_diff, abs=1e-14)
+    assert alg.value[-1] == pytest.approx(last_alg, abs=1e-14)
+
+
+def test_simulation_runs_without_exact_solution_and_logs_nan():
+    class WithoutExactSolution(LinearAscherPetzoldDAE):
+        u_exact = SemiexplicitDAEProblem.u_exact
+
+    u0 = LinearAscherPetzoldDAE().u_exact(0.0)
+    stepper = make_fake_stepper(problem=WithoutExactSolution())
+
+    _, stats = Simulation(stepper, t0=0.0, dt=0.01, t_end=0.02, u0=u0).run()
+
+    assert np.all(np.isnan(stats.get("e_global_diff", event="post_step").value))
+    assert np.all(np.isnan(stats.get("e_global_alg", event="post_step").value))
+    assert not np.any(
+        np.isnan(stats.get("algebraic_constraint", event="post_step").value)
+    )

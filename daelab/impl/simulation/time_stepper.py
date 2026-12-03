@@ -122,6 +122,7 @@ class TimeStepper:
         self.method.init_node_values(t, dt)
 
         k, residual = 0, np.inf
+        state.u = u0.copy()
         while k < self.maxiter and not residual < self.restol:
             state.iteration = k
 
@@ -132,6 +133,7 @@ class TimeStepper:
 
             k += 1
             state.iteration, state.residual = k, residual
+            state.u = self.method.step_update().copy()
             self._collect(collector, "post_iteration", state)
 
         u_step = self.method.step_update()
