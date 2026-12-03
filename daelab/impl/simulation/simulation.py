@@ -1,6 +1,10 @@
+import time
+
 from daelab.impl.base.datatypes.array import Array
 from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
 from daelab.impl.simulation.time_stepper import TimeStepper
+from daelab.impl.base.statistics.collector import StatsCollector
+from daelab.impl.base.statistics.run_state import RunState
 
 
 class Simulation:
@@ -12,6 +16,7 @@ class Simulation:
         dt: float,
         t_end: float,
         u0: Array | SemiexplicitArray,
+        statistics=(),
     ):
         """Initialization routine."""
 
@@ -27,25 +32,42 @@ class Simulation:
                 f"u0 must be of type {prob.dtype_u.__name__}, got {type(u0).__name__}."
             )
 
+        # Early call helps to find out if statistics are wrong
+        StatsCollector(prob, statistics)
+
         self.stepper = stepper
         self.dt = dt
         self.t0, self.t_end = t0, t_end
         self.u0 = u0.copy()
+        self.statistics = tuple(statistics)
 
     def run(self):
-        u = self.u0.copy()
+        collector = StatsCollector(self.stepper.problem, self.statistics)
+        state = RunState(problem=self.stepper.problem, method=self.stepper.method)
 
-        t = self.t0
+        u = self.u0.copy()
+        state.t, state.dt, state.u = self.t0, 0.0, u.copy()
+
+        start = time.perf_counter()
+        collector.collect("pre_run", state)
+
+        t, n = self.t0, 0
         while t < self.t_end:
             # Update of time step size
             last = self.t_end - t <= self.dt * (1 + 1e-8)
             dt = self.t_end - t if last else self.dt
 
             # Do the step
-            u = self.stepper.step(u, t, dt)
+            state.step = n
+            u = self.stepper.step(u, t, dt, collector, state)
 
             # Update current time
             t = self.t_end if last else t + dt
+            n += 1
+
+        state.elapsed = time.perf_counter() - start
+        state.t, state.dt = self.t_end, 0.0
+        collector.collect("post_run", state)
 
         u_end = u.copy()
-        return u_end
+        return u_end, collector.result()

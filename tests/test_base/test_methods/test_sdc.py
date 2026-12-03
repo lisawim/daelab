@@ -134,7 +134,7 @@ def test_generate_coefficients_should_return_arrays_of_size_num_nodes():
     num_nodes = 2
     sdc = SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type="IE")
     nodes, weights, Q, coll = sdc._generate_coefficients()
-    print(type(coll))
+
     assert isinstance(nodes, np.ndarray)
     assert isinstance(weights, np.ndarray)
     assert isinstance(Q, np.ndarray)
