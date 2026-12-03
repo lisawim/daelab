@@ -8,22 +8,12 @@ from tests.test_base.test_problems.test_full_implicit_dae_problem import (
 )
 from daelab.impl.base.methods.sdc import SDCMethod
 
-from qmat import QDELTA_GENERATORS
 from qmat.qcoeff.collocation import Collocation
 
 
-class DummyQDeltaGenerator:
-    def __init__(self, qGen):
-        self.gGen = qGen
-
-    def getQDelta(self, k: int = None):
-        return np.array([[0.0, 1.0, 2.0], [0.0, 0.0, 4.0], [0.0, 0.0, 0.0]])
-
-
 class MockMethod:
-    def __init__(self, num_nodes, quad_type, QD_type):
+    def __init__(self, num_nodes, quad_type):
         self.num_nodes = num_nodes
-        self.QD_type = QD_type
         self.quad_type = quad_type
         self.right_is_node = True
 
@@ -81,18 +71,15 @@ class DummyDAE(SemiexplicitDAEProblem):
 def test_attributes_are_initialized_correctly():
     num_nodes = 3
     quad_type = "RADAU-RIGHT"
-    QD_type = "IE"
     node_type = "CHEBY-1"
     sdc = SDCMethod(
         num_nodes=num_nodes,
         quad_type=quad_type,
-        QD_type=QD_type,
         node_type=node_type,
     )
 
     assert sdc.num_nodes == num_nodes
     assert sdc.quad_type == quad_type
-    assert sdc.QD_type == QD_type
     assert sdc.node_type == node_type
     assert sdc.right_is_node
     assert sdc.u is None
@@ -102,7 +89,7 @@ def test_attributes_are_initialized_correctly():
 def test_init_raises_value_error_if_quad_type_is_not_radau_right():
     match = "Use 'RADAU-RIGHT'. Other quadrature types cannot be used yet."
     with pytest.raises(ValueError, match=match):
-        SDCMethod(num_nodes=3, quad_type="LOBATTO", QD_type="LU")
+        SDCMethod(num_nodes=3, quad_type="LOBATTO")
 
 
 def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
@@ -110,7 +97,7 @@ def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
     problem = DummyImplicitDAE(nvars=nvars)
 
     num_nodes = 3
-    sdc = SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT")
 
     sdc.setup(problem=problem)
 
@@ -127,12 +114,12 @@ def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
 def test_should_raise_value_error_if_num_nodes_is_less_than_two():
     err_msg_match = "num_nodes must be greater than or equal to two!"
     with pytest.raises(ValueError, match=err_msg_match):
-        SDCMethod(num_nodes=1, quad_type="RADAU-RIGHT", QD_type="IE")
+        SDCMethod(num_nodes=1, quad_type="RADAU-RIGHT")
 
 
 def test_generate_coefficients_should_return_arrays_of_size_num_nodes():
     num_nodes = 2
-    sdc = SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT")
     nodes, weights, Q, coll = sdc._generate_coefficients()
 
     assert isinstance(nodes, np.ndarray)
@@ -145,31 +132,10 @@ def test_generate_coefficients_should_return_arrays_of_size_num_nodes():
     assert Q.shape == (num_nodes, num_nodes)
 
 
-def test_get_QDelta_should_raise_value_error_if_matrix_is_upper_triangular(
-    monkeypatch,
-):
-    monkeypatch.setitem(QDELTA_GENERATORS, "TRIU", DummyQDeltaGenerator)
-
-    err_msg_match = "QDelta matrix must be of lower-triangular form!"
-    with pytest.raises(ValueError, match=err_msg_match):
-        SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="TRIU")
-
-
-def test_get_QDelta_returns_lower_triangular_matrix():
-    num_nodes = 3
-    quad_type = "RADAU-RIGHT"
-    QD_type = "IE"
-    sdc = SDCMethod(num_nodes=num_nodes, quad_type=quad_type, QD_type=QD_type)
-
-    QD = sdc.get_QDelta(QD_type=QD_type)
-    assert isinstance(QD, np.ndarray)
-    assert QD.shape == (num_nodes, num_nodes)
-
-
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
 def test_method_initializes_first_node_with_initial_condition(t):
     problem = DummyDAE()
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     sdc.setup(problem=problem)
 
@@ -183,7 +149,7 @@ def test_method_initializes_first_node_with_initial_condition(t):
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
 def test_init_node_values_spreads_initial_condition_to_all_entries_in_node_lists(t):
     problem = DummyDAE()
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     sdc.setup(problem=problem)
 
@@ -207,14 +173,14 @@ def test_init_node_values_spreads_initial_condition_to_all_entries_in_node_lists
 
 
 def test_compute_defect_should_raise_not_implemented_error():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
     err_msg_match = r"Subclasses must implement compute_defect\(\)."
     with pytest.raises(NotImplementedError, match=err_msg_match):
         sdc.compute_defect()
 
 
 def test_update_node_values_should_raise_not_implemented_error():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
     err_msg_match = r"Subclasses must implement update_node_values\(\)."
     with pytest.raises(NotImplementedError, match=err_msg_match):
         sdc.update_node_values()
@@ -222,7 +188,7 @@ def test_update_node_values_should_raise_not_implemented_error():
 
 def test_step_update_returns_a_copy_of_value_at_last_node():
     problem = DummyDAE()
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     assert sdc.right_is_node
 
@@ -252,7 +218,7 @@ def test_step_update_returns_a_copy_of_value_at_last_node():
 
 def test_step_update_raises_value_error_if_quad_type_is_not_radau_right(monkeypatch):
     problem = DummyDAE()
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     assert sdc.right_is_node
 
@@ -262,8 +228,3 @@ def test_step_update_raises_value_error_if_quad_type_is_not_radau_right(monkeypa
     match = "Use 'RADAU-RIGHT'. Collocation updates cannot be performed yet."
     with pytest.raises(ValueError, match=match):
         sdc.step_update()
-
-
-@pytest.mark.parametrize("QD_type", ["BE", "LU", "VDHS", "MIN3", "MIN-SR-FLEX"])
-def test_QDelta_generator_works_for_a_collection_of_QD_matrices(QD_type):
-    SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type=QD_type)
