@@ -190,8 +190,10 @@ def test_method_calls_are_the_same_with_and_without_collector():
         "init",
         "update",
         "residual",
+        "step_update",
         "update",
         "residual",
+        "step_update",
         "step_update",
     ]
 

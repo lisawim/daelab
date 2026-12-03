@@ -1,7 +1,42 @@
 from abc import ABC, abstractmethod
+import numpy as np
 
 from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
 from daelab.impl.base.problems.dae_problem import DAEProblem
+from daelab.impl.base.statistics.statistic import statistic
+
+
+def _max_abs(x):
+    return max(abs(getattr(x, "values", x)))
+
+
+@statistic("algebraic_constraint", when=("post_iteration", "post_step"))
+def algebraic_constraint(state):
+    g = state.problem.f_alg(state.u, state.time)
+    return _max_abs(g)
+
+
+def _exact_solution(state):
+    try:
+        return state.problem.u_exact(state.time)
+    except NotImplementedError:
+        return None
+
+
+@statistic("e_global_diff", when=("post_iteration", "post_step"))
+def e_global_diff(state):
+    u_ex = _exact_solution(state)
+    if u_ex is None:
+        return np.nan
+    return _max_abs(state.u.diff.values - u_ex.diff.values)
+
+
+@statistic("e_global_alg", when=("post_iteration", "post_step"))
+def e_global_alg(state):
+    u_ex = _exact_solution(state)
+    if u_ex is None:
+        return np.nan
+    return _max_abs(state.u.alg.values - u_ex.alg.values)
 
 
 class SemiexplicitDAEProblem(DAEProblem, ABC):
@@ -74,6 +109,7 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
 
     dtype_u = SemiexplicitArray
     dtype_f = SemiexplicitArray
+    default_statistics = (algebraic_constraint, e_global_diff, e_global_alg)
 
     def __init__(
         self,

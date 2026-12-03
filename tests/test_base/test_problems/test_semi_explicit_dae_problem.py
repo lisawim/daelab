@@ -7,7 +7,15 @@ from daelab.impl.base.datatypes.semiexplicit import (
     SemiexplicitArray,
     SemiexplicitIMEXArray,
 )
-from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
+from daelab.impl.base.problems.semi_explicit_dae_problem import (
+    SemiexplicitDAEProblem,
+    algebraic_constraint,
+    e_global_diff,
+    e_global_alg,
+)
+from daelab.impl.base.statistics.collector import StatsCollector
+from daelab.impl.base.statistics.run_state import RunState
+from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
 
 
 class OtherArray(Array):
@@ -209,3 +217,111 @@ def test_u_exact_can_be_overridden_in_subclass(nvars=(1,)):
     assert problem.u_exact(0.0) == 1.0, (
         "u_exact was not successfully overriden in subclass!"
     )
+
+
+T, DT = 0.5, 0.1
+
+
+class StubProblem(LinearAscherPetzoldDAE):
+    def f_alg(self, u, t):
+        return np.array([t, -3.0 * t])
+
+
+class ProblemWithoutExactSolution(LinearAscherPetzoldDAE):
+    u_exact = SemiexplicitDAEProblem.u_exact
+
+
+def make_state(u, problem=None):
+    return RunState(u=u, problem=problem or LinearAscherPetzoldDAE(), t=T, dt=DT)
+
+
+def test_algebraic_constraint_is_max_norm_evaluated_at_end_of_step():
+    prob = StubProblem()
+    state = make_state(prob.u_exact(T + DT), problem=prob)
+
+    assert algebraic_constraint.func(state) == pytest.approx(1.8)
+
+
+def test_algebraic_constraints_is_close_to_zero_for_exact_solution():
+    prob = LinearAscherPetzoldDAE()
+    state = make_state(prob.u_exact(T + DT), problem=prob)
+
+    assert algebraic_constraint.func(state) == pytest.approx(0.0, abs=1e-14)
+
+
+def test_global_errors_are_zero_for_exact_solution():
+    prob = LinearAscherPetzoldDAE()
+    state = make_state(prob.u_exact(T + DT), problem=prob)
+
+    assert e_global_diff.func(state) == pytest.approx(0.0, abs=1e-14)
+    assert e_global_alg.func(state) == pytest.approx(0.0, abs=1e-14)
+
+
+def test_global_errors_are_measured_separately_for_diff_and_alg_part():
+    prob = LinearAscherPetzoldDAE()
+    u = prob.u_exact(T + DT)
+    u.diff.values[...] += 2e-3
+    u.alg.values[...] +=5e-6
+
+    state = make_state(u, prob)
+
+    assert e_global_diff.func(state) == pytest.approx(2e-3, abs=1e-14)
+    assert e_global_alg.func(state) == pytest.approx(5e-6, abs=1e-14)
+
+
+def test_global_errors_are_evaluated_at_end_of_step():
+    prob = LinearAscherPetzoldDAE()
+    u_init = prob.u_exact(T)
+    state = make_state(u_init, prob)
+
+    u_end = prob.u_exact(T + DT)
+    expected_diff = max(abs(u_end.diff.values - u_init.diff.values))
+    expected_alg = max(abs(u_end.alg.values - u_init.alg.values))
+
+    assert expected_diff > 1e-3 and expected_alg > 1e-3
+    assert e_global_diff.func(state) == pytest.approx(expected_diff, abs=1e-14)
+    assert e_global_alg.func(state) == pytest.approx(expected_alg, abs=1e-14)
+
+
+def test_global_errors_are_nan_if_the_problem_has_no_exact_solution():
+    u = LinearAscherPetzoldDAE().u_exact(T + DT)
+    state = make_state(u, ProblemWithoutExactSolution())
+
+    assert np.isnan(e_global_diff.func(state))
+    assert np.isnan(e_global_alg.func(state))
+
+
+def test_semiexplicit_dae_problem_has_the_statistics_as_default():
+    defaults = SemiexplicitDAEProblem.default_statistics
+
+    assert algebraic_constraint in defaults
+    assert e_global_diff in defaults
+    assert e_global_alg in defaults
+
+
+def test_collector_registers_the_statistics_of_a_semiexplicit_problem():
+    collector = StatsCollector(LinearAscherPetzoldDAE())
+
+    names = [s.name for s in collector.statistics]
+    for name in ("algebraic_constraint", "e_global_diff", "e_global_alg"):
+        assert name in names
+    assert len(set(names)) == len(names)
+
+
+def test_statistics_are_logged_after_iteration_and_after_step():
+    prob = LinearAscherPetzoldDAE()
+    collector = StatsCollector(prob)
+    u = prob.u_exact(T + DT)
+    u.diff.values.flat[0] += 2e-3
+
+    collector.collect("post_iteration", make_state(u, prob))
+    collector.collect("post_step", make_state(u, prob))
+    stats = collector.result()
+
+    for name in ("algebraic_constraint", "e_global_diff", "e_global_alg"):
+        assert len(stats.get(name, event="post_iteration")) == 1
+        assert len(stats.get(name, event="post_step")) == 1
+    assert stats.get("e_global_diff", event="post_iteration").time == pytest.approx([T + DT])
+    assert stats.get("e_global_diff", event="post_step").value == pytest.approx([2e-3])
+
+
