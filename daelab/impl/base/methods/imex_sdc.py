@@ -51,24 +51,13 @@ class IMEXSDCMethod(SDCMethod):
         self,
         num_nodes: int,
         quad_type: str,
-        QI_type: str,
-        QE_type: str,
         node_type: str = "LEGENDRE",
     ):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
-            QD_type="PIC",
             node_type=node_type,
         )
-
-        self.QI_type = QI_type
-        self.QE_type = QE_type
-        self.QD_type = None
-
-        self.QI = self.get_QDelta_implicit(QI_type=self.QI_type)
-        self.QE = self.get_QDelta_explicit(QE_type=self.QE_type)
-        self.QD = None
 
     def get_QDelta_implicit(self, QI_type, k_sweep: int = None):
         r"""
