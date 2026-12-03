@@ -204,8 +204,6 @@ def test_last_global_errors_equal_the_errors_computed_from_the_result():
     assert alg.value[-1] == pytest.approx(last_alg, abs=1e-14)
 
 
-# --- 13: Problem ohne exakte Lösung läuft durch -------------------------------
-
 def test_simulation_runs_without_exact_solution_and_logs_nan():
     class WithoutExactSolution(LinearAscherPetzoldDAE):
         u_exact = SemiexplicitDAEProblem.u_exact
@@ -217,4 +215,6 @@ def test_simulation_runs_without_exact_solution_and_logs_nan():
 
     assert np.all(np.isnan(stats.get("e_global_diff", event="post_step").value))
     assert np.all(np.isnan(stats.get("e_global_alg", event="post_step").value))
-    assert not np.any(np.isnan(stats.get("algebraic_constraint", event="post_step").value))
+    assert not np.any(
+        np.isnan(stats.get("algebraic_constraint", event="post_step").value)
+    )

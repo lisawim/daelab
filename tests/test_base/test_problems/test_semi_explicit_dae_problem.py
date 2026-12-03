@@ -261,7 +261,7 @@ def test_global_errors_are_measured_separately_for_diff_and_alg_part():
     prob = LinearAscherPetzoldDAE()
     u = prob.u_exact(T + DT)
     u.diff.values[...] += 2e-3
-    u.alg.values[...] +=5e-6
+    u.alg.values[...] += 5e-6
 
     state = make_state(u, prob)
 
@@ -321,7 +321,7 @@ def test_statistics_are_logged_after_iteration_and_after_step():
     for name in ("algebraic_constraint", "e_global_diff", "e_global_alg"):
         assert len(stats.get(name, event="post_iteration")) == 1
         assert len(stats.get(name, event="post_step")) == 1
-    assert stats.get("e_global_diff", event="post_iteration").time == pytest.approx([T + DT])
+    assert stats.get("e_global_diff", event="post_iteration").time == pytest.approx(
+        [T + DT]
+    )
     assert stats.get("e_global_diff", event="post_step").value == pytest.approx([2e-3])
-
-
