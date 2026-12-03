@@ -22,10 +22,6 @@ class RunStats:
     def __init__(self, records):
         self._records = {name: list(rows) for name, rows in records.items()}
 
-    @property
-    def time(self):
-        return self.t + self.dt
-
     def names(self):
         return list(self._records)
 
