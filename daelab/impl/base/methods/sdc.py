@@ -47,7 +47,6 @@ class SDCMethod(Method):
         self,
         num_nodes: int,
         quad_type: str,
-        QD_type: str,
         node_type: str = "LEGENDRE",
     ):
         if num_nodes < 2:
@@ -60,14 +59,11 @@ class SDCMethod(Method):
 
         self.num_nodes = num_nodes
         self.quad_type = quad_type
-        self.QD_type = QD_type
         self.node_type = node_type
 
         self.right_is_node = quad_type in ["RADAU-RIGHT"]
 
         self.nodes, self.weights, self.Q, self.coll = self._generate_coefficients()
-
-        self.QD = self.get_QDelta(QD_type=self.QD_type)
 
         self.u = None
         self.f = None

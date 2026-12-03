@@ -48,7 +48,7 @@ class StubMethod(ConstrainedSDC):
 
 
 def test_init_should_raise_value_error_if_maxiter_is_negative():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     match = "maxiter cannot be negative! Set a positive value."
     with pytest.raises(ValueError, match=match):
@@ -58,7 +58,7 @@ def test_init_should_raise_value_error_if_maxiter_is_negative():
 
 
 def test_method_should_independent_node_lists_for_different_problems():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     a = TimeStepper(
         problem=DummyImplicitDAE(nvars=(3, 64)), method=sdc, maxiter=1, restol=1e-12
@@ -77,7 +77,7 @@ def test_method_should_independent_node_lists_for_different_problems():
 
 
 def test_method_property():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
     problem = AnotherDummyImplicitDAE(nvars=(3, 64))
 
     stepper = TimeStepper(problem=problem, method=sdc, maxiter=1, restol=1e-12)
@@ -86,7 +86,7 @@ def test_method_property():
 
 
 def test_problem_property():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
     problem = AnotherDummyImplicitDAE(nvars=(3, 64))
 
     stepper = TimeStepper(problem=problem, method=sdc, maxiter=1, restol=1e-12)
