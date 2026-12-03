@@ -14,9 +14,11 @@ class ConstrainedSDC(SDCMethod):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
-            QD_type=QD_type,
             node_type=node_type,
         )
+
+        self.QD_type = QD_type
+        self.QD = self.get_QDelta(QD_type=self.QD_type)
 
     def compute_defect(self, dt: float):
         """Computes the defect term using `Q-Q_delta`."""

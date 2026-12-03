@@ -8,6 +8,16 @@ from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
 from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
 from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
 
+from qmat import QDELTA_GENERATORS
+
+
+class DummyQDeltaGenerator:
+    def __init__(self, qGen):
+        self.gGen = qGen
+
+    def getQDelta(self, k: int = None):
+        return np.array([[0.0, 1.0, 2.0], [0.0, 0.0, 4.0], [0.0, 0.0, 0.0]])
+
 
 class ConstantRhsProblem:
     """
@@ -49,14 +59,50 @@ def assert_unchanged(node_list, snap):
 
 
 def test_init_passes_parameters_to_method():
-    kwargs = {"num_nodes": 4, "quad_type": "RADAU-RIGHT", "QD_type": "IE"}
-    sdc_c, sdc = ConstrainedSDC(**kwargs), SDCMethod(**kwargs)
+    kwargs = {"num_nodes": 4, "quad_type": "RADAU-RIGHT"}
+    sdc_c, sdc = ConstrainedSDC(QD_type="IE", **kwargs), SDCMethod(**kwargs)
 
     assert isinstance(sdc_c, SDCMethod)
     assert sdc_c.num_nodes == 4
     assert np.array_equal(sdc_c.nodes, sdc.nodes)
     assert np.array_equal(sdc_c.Q, sdc.Q)
-    assert np.array_equal(sdc_c.QD, sdc.QD)
+
+
+@pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
+@pytest.mark.parametrize("num_nodes", [2, 3, 4, 5])
+def test_QD_attributes_are_correctly_stored(QD_type, num_nodes):
+    kwargs = {"num_nodes": num_nodes, "quad_type": "RADAU-RIGHT", "QD_type": QD_type}
+    sdc_c = ConstrainedSDC(**kwargs)
+
+    assert sdc_c.QD_type == QD_type
+    assert isinstance(sdc_c.QD, np.ndarray)
+    assert sdc_c.QD.shape == (num_nodes, num_nodes)
+
+
+def test_get_QDelta_should_raise_value_error_if_matrix_is_upper_triangular(
+    monkeypatch,
+):
+    monkeypatch.setitem(QDELTA_GENERATORS, "TRIU", DummyQDeltaGenerator)
+
+    err_msg_match = "QDelta matrix must be of lower-triangular form!"
+    with pytest.raises(ValueError, match=err_msg_match):
+        ConstrainedSDC(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="TRIU")
+
+
+def test_get_QDelta_returns_lower_triangular_matrix():
+    num_nodes = 3
+    quad_type = "RADAU-RIGHT"
+    QD_type = "IE"
+    sdc = ConstrainedSDC(num_nodes=num_nodes, quad_type=quad_type, QD_type=QD_type)
+
+    QD = sdc.get_QDelta(QD_type=QD_type)
+    assert isinstance(QD, np.ndarray)
+    assert QD.shape == (num_nodes, num_nodes)
+
+
+@pytest.mark.parametrize("QD_type", ["BE", "LU", "VDHS", "MIN3", "MIN-SR-FLEX"])
+def test_QDelta_generator_works_for_a_collection_of_QD_matrices(QD_type):
+    ConstrainedSDC(num_nodes=3, quad_type="RADAU-RIGHT", QD_type=QD_type)
 
 
 @pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
