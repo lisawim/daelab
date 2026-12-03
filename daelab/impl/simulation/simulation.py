@@ -8,6 +8,35 @@ from daelab.impl.base.statistics.run_state import RunState
 
 
 class Simulation:
+    """
+    Runs a time stepper from ``t0`` to ``t_end`` and logs statistics.
+
+    Parameters
+    ----------
+    stepper : TimeStepper
+        Performs the single time steps.
+    t_start, t_end : float
+        Start and end time of the simulation.
+    dt : float
+        Step size; the last step is shortened if ``t_end - t0`` is not
+        a multiple of ``dt``.
+    u0 : Array or SemiexplicitArray
+        Initial value, an object of ``stepper.problem.dtype_u``. It is
+        copied and never changed.
+    statistics : sequence of str or Statistic, optional
+        Statistics that are logged in addition to the defaults, see
+        `StatsCollector`.
+
+    Raises
+    ------
+    ValueError
+        If ``dt`` is not positive, ``t_end`` is not larger than ``t0``
+        or a statistic is unknown or registered twice.
+    TypeError
+        If ``u0`` is not of type ``problem.dtype_u`` or ``statistics`` is not
+        a sequence of names and `Statistic` objects.
+    """
+
     def __init__(
         self,
         stepper: TimeStepper,
@@ -42,6 +71,17 @@ class Simulation:
         self.statistics = tuple(statistics)
 
     def run(self):
+        """
+        Performs the simulation.
+
+        Returns
+        -------
+        u : object
+            Solution at ``t_end``.
+        stats : RunStats
+            Logged statistics, see `StatsCollector`.
+        """
+
         collector = StatsCollector(self.stepper.problem, self.statistics)
         state = RunState(problem=self.stepper.problem, method=self.stepper.method)
 

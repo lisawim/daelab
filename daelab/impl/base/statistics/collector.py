@@ -8,7 +8,29 @@ from daelab.impl.base.statistics.statistic import (
 
 
 class StatsCollector:
-    """Decides which statistics are logged during a run."""
+    """
+    Decides which statistics are logged during a run.
+
+    The logged statistics are, in this order, the general defaults, the
+    defaults of the problem (``problem.default_statistics``) and the
+    statistics selected by the user.
+
+    Parameters
+    ----------
+    problem : object
+        Problem of the run; may provide ``default_statistics``.
+    selection : sequence of str or Statistic, optional
+        Additional statistics. A string selects one of the optional
+        statistics by name, a `Statistic` is used as it is.
+
+    Raises
+    ------
+    TypeError
+        If ``selection`` is a single string or contains something that is
+        neither a string nor a `Statistic`.
+    ValueError
+        If a name is unknown or if a name is used more than once.
+    """
 
     def __init__(self, problem, selection=()):
         if isinstance(selection, str):
@@ -31,7 +53,28 @@ class StatsCollector:
         self._records = {name: [] for name in names}
 
     def collect(self, event, state):
-        """Evaluates all statistics that are registered for ``event``."""
+        """
+        Evaluates all statistics that are registered for ``event``.
+
+        Each value is stored together with the step and iteration of
+        ``state`` and a time: the start of the step ``state.t`` for
+        ``pre_*`` events, the end of the step ``state.time`` for ``post_*``
+        events.
+
+        Parameters
+        ----------
+        event : str
+            One of ``EVENTS``.
+        state : RunState
+            Current state of the run, passed to every statistic function.
+
+        Raises
+        ------
+        ValueError
+            If ``event`` is not a known event.
+        RuntimeError
+            If a statistic function fails; the original error is the cause.
+        """
 
         if event not in EVENTS:
             raise ValueError(f"Unknown event {event!r}. Choose from {EVENTS}.")
@@ -52,12 +95,47 @@ class StatsCollector:
             )
 
     def result(self):
-        """Returns the logged values."""
+        """
+        Returns the logged values.
+
+        Returns
+        -------
+        RunStats
+            Values of all statistics; later calls of `collect` do not change it.
+        """
 
         return RunStats(self._records)
 
     @staticmethod
     def _resolve(item, already_registered):
+        """
+        Turns one entry of the selection into a `Statistic`.
+
+        Parameters
+        ----------
+        item : str or Statistic
+            A `Statistic` is returned as it is. A string selects one of the
+            optional statistics by its name, see ``OPTIONAL``.
+        already_registered : list of Statistic
+            Statistics that are logged anyway, i.e. the general defaults and
+            the defaults of the problem. Only used to give a helpful error
+            message if ``item`` is the name of one of them.
+
+        Returns
+        -------
+        Statistic
+            The selected statistic.
+
+        Raises
+        ------
+        ValueError
+            If ``item`` is a string that is not the name of an optional
+            statistic. The message differs if the name belongs to a statistic
+            that is already logged by default.
+        TypeError
+            If ``item`` is neither a string nor a `Statistic`.
+        """
+
         if isinstance(item, Statistic):
             return item
         if isinstance(item, str):

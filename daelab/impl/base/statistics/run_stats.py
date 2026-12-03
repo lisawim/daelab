@@ -17,19 +17,69 @@ class Record(NamedTuple):
 class RunStats:
     """
     Read-only result of a run: the logged values of all statistics.
+
+    Parameters
+    ----------
+    records : dict
+        Maps each statistic name to a list of `Record`.
     """
 
     def __init__(self, records):
+        """Initialization routine."""
         self._records = {name: list(rows) for name, rows in records.items()}
 
     def names(self):
+        """
+        Names of all logged statistics.
+
+        Returns
+        -------
+        list
+            The list containing the names of the logged statistics.
+        """
+
         return list(self._records)
 
     def __contains__(self, name):
+        """
+        Returns the ``name`` if it is contained in ``_records``.
+
+        Parameters
+        ----------
+        name : str
+            Name of the statistic.
+
+        Returns
+        -------
+        list
+            The list containing the names of the logged statistics.
+        """
+
         return name in self._records
 
     def get(self, name, step=None, event=None):
-        """Returns the logged values of one statistic."""
+        """
+        Returns the logged values of one statistic.
+
+        Parameters
+        ----------
+        name : str
+            Name of the statistic.
+        step : int, optional
+            Only values logged in this time step.
+        event : str, optional
+            Only values logged at this event.
+
+        Returns
+        -------
+        Series
+            Values with step, iteration, time and event of each entry.
+
+        Raises
+        ------
+        KeyError
+            If no statistic with this name was logged.
+        """
 
         if name not in self._records:
             raise KeyError(f"Unknown statistic {name!r}. Available: {self.names()}.")
@@ -58,7 +108,21 @@ def _stack(values):
 
 @dataclass(frozen=True)
 class Series:
-    """All logged values of one statistic as arrays of equal length."""
+    """
+    All logged values of one statistic as arrays of equal length.
+
+    Parameters
+    ----------
+    step, iteration : numpy.ndarray of int
+        Time step and iteration at which each value was logged.
+    time : numpy.ndarray of float
+        Time at which each value was logged.
+    value : numpy.ndarray
+        The values; stacked along the first axis if they all have the same
+        shape, otherwise an object array.
+    event : numpy.ndarray of str
+        Event at which each value was logged, e.g. ``"post_step"``.
+    """
 
     step: np.ndarray
     iteration: np.ndarray
@@ -67,4 +131,12 @@ class Series:
     event: np.ndarray
 
     def __len__(self):
+        """
+        Returns the length of the one statistic.
+
+        Returns
+        -------
+        int
+            Length of statistic.
+        """
         return len(self.value)

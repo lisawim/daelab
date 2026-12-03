@@ -54,12 +54,28 @@ class TimeStepper:
 
     @property
     def method(self):
-        """Getter for the method."""
+        """
+        Getter for the method.
+
+        Returns
+        -------
+        Method
+            The method instance.
+        """
+
         return self.__method
 
     @property
     def problem(self):
-        """Getter for the problem."""
+        """
+        Getter for the problem.
+
+        Returns
+        -------
+        DAEProblem
+            The problem instance.
+        """
+
         return self.method.problem
 
     def step(
@@ -70,7 +86,30 @@ class TimeStepper:
         collector: StatsCollector = None,
         state: RunState | None = None,
     ):
-        """Executes a single time step of size dt."""
+        """
+        Executes a single time step of size dt.
+
+        Parameters
+        ----------
+        u0 : Array or SemiexplicitArray
+            Solution at time ``t``.
+        t : float
+            Start time of the step.
+        dt : float
+            Step size.
+        collector : StatsCollector, optional
+            If given, ``collector.collect(event, state)`` is called at the
+            events ``pre_step``, ``pre_iteration``, ``post_iteration`` and
+            ``post_step``.
+        state : RunState, optional
+            State that is updated in place and passed to the collector. A new
+            one is created if it is not given.
+
+        Returns
+        -------
+        Array or SemiexplicitArray
+            Solution at time ``t + dt``.
+        """
 
         if state is None:
             state = RunState(problem=self.problem, method=self.method)
@@ -105,5 +144,21 @@ class TimeStepper:
 
     @staticmethod
     def _collect(collector, event, state):
+        """
+        Passes the current state to the collector, if there is one.
+
+        Parameters
+        ----------
+        collector : StatsCollector or None
+            Collects the statistics that are registered for ``event``. If it is
+            ``None``, nothing happens, so that ``step`` can be used without
+            logging.
+        event : str
+            Event that has just been reached, e.g. ``"pre_step"`` or
+            ``"post_iteration"``.
+        state : RunState
+            Current state of the run.
+        """
+
         if collector is not None:
             return collector.collect(event, state)

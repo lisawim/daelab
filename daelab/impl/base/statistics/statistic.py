@@ -8,6 +8,24 @@ EVENTS = tuple(f"{p}_{sc}" for p in ("pre", "post") for sc in SCOPES)
 
 @dataclass(frozen=True)
 class Statistic:
+    """
+    A named quantity that is evaluated at one or more events of a run.
+
+    Parameters
+    ----------
+    name : str
+        Key under which the values are stored.
+    when : str or tuple of str
+        Event(s) at which ``func`` is called, see ``EVENTS``.
+    func : callable
+        Called as ``func(state)`` with a `RunState`; returns the value.
+
+    Raises
+    ------
+    ValueError
+        If ``when`` is empty or contains an unknown event.
+    """
+
     name: str
     when: str | tuple[str, ...]
     func: Callable[[Any], Any]
