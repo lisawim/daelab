@@ -185,6 +185,63 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
         """
         raise NotImplementedError("Subclasses must implement f_diff(u, t).")
 
+    def f_diff_impl(self, u, t):
+        """
+        Evaluate implicit part of the differential equation `f(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated right-hand side of implicit part of differential
+            equation at current time.
+
+        Raises
+        ------
+        NotImplementedError
+            If the subclasses did not implemented the method.
+        """
+        raise NotImplementedError("Subclasses must implement f_diff_impl(u, t).")
+
+    def f_diff_expl(self, u, t):
+        """
+        Evaluate explicit part of the differential equation `f(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated right-hand side of explicit part of differential
+            equation at current time.
+
+        Raises
+        ------
+        NotImplementedError
+            If the subclasses did not implemented the method.
+        """
+        raise NotImplementedError("Subclasses must implement f_diff_expl(u, t).")
+
+    @property
+    def supports_imex(self) -> bool:
+        """Whether the problem provides an IMEX splitting of ``f_diff``."""
+        cls = type(self)
+        return (
+            cls.f_diff_impl is not SemiexplicitDAEProblem.f_diff_impl
+            and cls.f_diff_expl is not SemiexplicitDAEProblem.f_diff_expl
+        )
+
     @abstractmethod
     def f_alg(self, u, t):
         """
