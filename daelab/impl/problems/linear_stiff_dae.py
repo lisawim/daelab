@@ -27,8 +27,7 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
         (u_1(t), u_2(t), u_3(t), z(t)) = (\cos(t), e^t, \sin(t), -cos(t)),
 
     so initial conditions are obtained by evaluating the exact solution at
-    initial time. The linear system at each node is solved by Newton's method.
-    Note that the system can also be solved directly by a linear solver. The
+    initial time. The linear system at each node is solved directly. The
     problem is taken from [1]_.
 
     Parameters
