@@ -25,7 +25,7 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
 
     .. math::
         (u_1(t), u_2(t), u_3(t), z(t)) = (\cos(t), e^t, \sin(t), -cos(t)),
-    
+
     so initial conditions are obtained by evaluating the exact solution at
     initial time. The linear system at each node is solved by Newton's method.
     Note that the system can also be solved directly by a linear solver. The
@@ -136,7 +136,7 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
             equation at current time.
         """
 
-        f_impl = self.dtype_f(self.init_diff)
+        f_impl = self.dtype_diff(self.init_diff)
         f_impl[:] = (0.0, -1e4 * (u.diff[1] - np.exp(t)), 0.0)
         return f_impl
 
@@ -158,7 +158,7 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
             equation at current time.
         """
 
-        f_expl = self.dtype_f(self.init_diff)
+        f_expl = self.dtype_diff(self.init_diff)
         f_expl[:] = (u.diff[0] - u.diff[2] + u.alg[0], np.exp(t), u.diff[0])
         return f_expl
 
@@ -180,7 +180,7 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
             at current time.
         """
 
-        g = self.dtype_f(self.init_alg)
+        g = self.dtype_alg(self.init_alg)
         g[:] = u.diff[0] + u.diff[1] + u.alg[0] - np.exp(t)
         return g
 
@@ -214,7 +214,7 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
                 [1.0 - factor, 0.0, factor, -factor],
                 [0.0, 1.0 + factor * 1e4, 0.0, 0.0],
                 [-factor, 0.0, 1.0, 0.0],
-                [1.0, 1.0, 0.0, 1.0]
+                [1.0, 1.0, 0.0, 1.0],
             ]
         )
         b = np.array(
@@ -222,7 +222,8 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
         )
         u = np.linalg.solve(C, b)
         solution = self.dtype_u(self.init)
-        solution[:] = tuple(u)
+        solution.diff[:] = u[:3]
+        solution.alg[:] = u[3:]
         return solution
 
     def u_exact(self, t):
