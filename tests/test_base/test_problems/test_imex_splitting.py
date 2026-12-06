@@ -45,6 +45,25 @@ def test_mixin_sets_supports_imex_on_class_and_instance():
     assert LinearStiffDAE().supports_imex
 
 
-def test_abstract_f_diff_raises_not_implemented_error_when_called(nvars=(1,)):
+def test_imex_splitting_should_raise_type_error_without_f_diff_expl():
+    with pytest.raises(TypeError):
+        ProblemOnlyImpl()
+
+
+def test_imex_splitting_should_raise_type_error_without_f_diff_impl():
     with pytest.raises(TypeError):
         ProblemOnlyExpl()
+
+
+def test_abstract_f_diff_impl_f_diff_expl_raises_not_implemented_error_when_called():
+    problem = LinearStiffDAE()
+
+    with pytest.raises(
+        NotImplementedError, match=r"Subclasses must implement f_diff_impl\(u, t\)\."
+    ):
+        super(LinearStiffDAE, problem).f_diff_impl(None, 0.0)
+
+    with pytest.raises(
+        NotImplementedError, match=r"Subclasses must implement f_diff_expl\(u, t\)\."
+    ):
+        super(LinearStiffDAE, problem).f_diff_expl(None, 0.0)
