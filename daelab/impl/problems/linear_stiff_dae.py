@@ -1,9 +1,12 @@
 import numpy as np
 
-from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
+from daelab.impl.base.problems.semi_explicit_dae_problem import (
+    IMEXSplitting,
+    SemiexplicitDAEProblem,
+)
 
 
-class LinearStiffDAE(SemiexplicitDAEProblem):
+class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
     r"""
     Linear stiff DAE problem of index one of the form
 
@@ -97,26 +100,6 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
         self.newton_maxiter = newton_maxiter
         self.stop_at_maxiter = stop_at_maxiter
 
-    def f_diff(self, u, t):
-        """
-        Evaluate the differential equation `f(u, t)`.
-
-        Parameters
-        ----------
-        u : SemiexplicitArray
-            Numerical solution of differential and algebraic variables.
-        t : float
-            Current time of numerical solution.
-
-        Returns
-        -------
-        Array
-            Evaluated right-hand side of differential equation
-            at current time.
-        """
-
-        return self.f_diff_impl(u, t) + self.f_diff_expl(u, t)
-
     def f_diff_impl(self, u, t):
         """
         Evaluate implicit part of the differential equation `f(u, t)`.
@@ -185,10 +168,9 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
 
     def solve_system(self, factor, u0, t, rhs):
         """
-        Solves the linear implicit system by a direct solve.
-
-        It solves ``u.diff - factor * f_diff(u, t) = rhs.diff`` together with
-        ``f_alg(u, t) = 0``
+        Solves the linear implicit system by a direct solve. It solves
+        ``u.diff - factor * f_diff(u, t) = rhs.diff`` together with
+        ``f_alg(u, t) = 0``.
 
         Parameters
         ----------
@@ -219,6 +201,46 @@ class LinearStiffDAE(SemiexplicitDAEProblem):
         b = np.array(
             [rhs.diff[0], rhs.diff[1] + factor * (1.0 + 1e4) * et, rhs.diff[2], et]
         )
+        u = np.linalg.solve(C, b)
+        solution = self.dtype_u(self.init)
+        solution.diff[:] = u[:3]
+        solution.alg[:] = u[3:]
+        return solution
+
+    def solve_system_imex(self, factor, u0, t, rhs):
+        """
+        Solves the linear implicit system by a direct solve. It solves
+        ``u.diff - factor * f_diff_impl(u, t) = rhs.diff`` together with
+        ``f_alg(u, t) = 0``, where the explicit part
+        ``factor * f_diff_expl(u, t)`` is contained in ``rhs.diff``.
+
+        Parameters
+        ----------
+        factor : float
+            Local stepsize or any other factor required for quadrature.
+        u0 : SemiexplicitArray
+            Initial guess for `u`.
+        t : float
+            Current time.
+        rhs : SemiexplicitArray
+            Right-hand side for the implicit system.
+
+        Returns
+        -------
+        SemiexplicitArray
+            Solution `u` of the system.
+        """
+
+        et = np.exp(t)
+        C = np.array(
+            [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0 + factor * 1e4, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0, 1.0],
+            ]
+        )
+        b = np.array([rhs.diff[0], rhs.diff[1] + factor * 1e4 * et, rhs.diff[2], et])
         u = np.linalg.solve(C, b)
         solution = self.dtype_u(self.init)
         solution.diff[:] = u[:3]
