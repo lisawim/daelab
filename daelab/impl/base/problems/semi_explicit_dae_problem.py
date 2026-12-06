@@ -7,7 +7,7 @@ from daelab.impl.base.statistics.statistic import statistic
 
 
 def _max_abs(x):
-    return max(abs(getattr(x, "values", x)))
+    return np.max(np.abs(getattr(x, "values", x)))
 
 
 @statistic("algebraic_constraint", when=("post_iteration", "post_step"))
@@ -110,6 +110,7 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
     dtype_u = SemiexplicitArray
     dtype_f = SemiexplicitArray
     default_statistics = (algebraic_constraint, e_global_diff, e_global_alg)
+    supports_imex = False
 
     def __init__(
         self,
@@ -128,7 +129,6 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
             name=name,
         )
 
-        self.init = (nvars_diff, nvars_alg, dtype)
         self.is_semiexplicit_dae = True
 
         if isinstance(nvars_diff, int):
@@ -142,6 +142,8 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
                 "Differential and algebraic variables must have the same "
                 "spatial dimensions"
             )
+
+        self.init = (nvars_diff, nvars_alg, dtype)
 
         self.validate_nvars(nvars=nvars_diff)
         self.nvars_diff = nvars_diff
@@ -281,3 +283,83 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
         raise NotImplementedError(
             "This problem does not provide an exact solution for u."
         )
+
+
+class IMEXSplitting(ABC):
+    r"""
+    Mixin for semi-explicit DAEs with splitting
+    :math:`f = f_\mathrm{impl} + f_\mathrm{expl}` of the right-hand side of the
+    differential equation.
+    """
+
+    supports_imex = True
+
+    @abstractmethod
+    def f_diff_impl(self, u, t):
+        """
+        Evaluate implicit part of the differential equation `f(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated right-hand side of implicit part of differential
+            equation at current time.
+
+        Raises
+        ------
+        NotImplementedError
+            If the subclasses did not implemented the method.
+        """
+        raise NotImplementedError("Subclasses must implement f_diff_impl(u, t).")
+
+    @abstractmethod
+    def f_diff_expl(self, u, t):
+        """
+        Evaluate explicit part of the differential equation `f(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated right-hand side of explicit part of differential
+            equation at current time.
+
+        Raises
+        ------
+        NotImplementedError
+            If the subclasses did not implemented the method.
+        """
+        raise NotImplementedError("Subclasses must implement f_diff_expl(u, t).")
+
+    def f_diff(self, u, t):
+        """
+        Evaluates the full right-hand side of the differential equation
+        `f(u, t)` by `f_diff(u, t) = f_diff_impl(u, t) + f_diff_expl(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated full right-hand side of differential equation
+            at current time.
+        """
+        return self.f_diff_impl(u, t) + self.f_diff_expl(u, t)

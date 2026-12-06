@@ -5,7 +5,7 @@ from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEP
 
 
 class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
-    """
+    r"""
     Linear index-2 problem of the form
 
     .. math::
