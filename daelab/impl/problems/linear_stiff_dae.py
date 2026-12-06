@@ -228,46 +228,44 @@ class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
         return solution
 
     def solve_system_imex(self, factor, u0, t, rhs):
-            """
-            Solves the linear implicit system by a direct solve. It solves
-            ``u.diff - factor * f_diff_impl(u, t) = rhs.diff`` together with
-            ``f_alg(u, t) = 0``, where the explicit part
-            ``factor * f_diff_expl(u, t)`` is contained in ``rhs.diff``.
+        """
+        Solves the linear implicit system by a direct solve. It solves
+        ``u.diff - factor * f_diff_impl(u, t) = rhs.diff`` together with
+        ``f_alg(u, t) = 0``, where the explicit part
+        ``factor * f_diff_expl(u, t)`` is contained in ``rhs.diff``.
 
-            Parameters
-            ----------
-            factor : float
-                Local stepsize or any other factor required for quadrature.
-            u0 : SemiexplicitArray
-                Initial guess for `u`.
-            t : float
-                Current time.
-            rhs : SemiexplicitArray
-                Right-hand side for the implicit system.
-    
-            Returns
-            -------
-            SemiexplicitArray
-                Solution `u` of the system.
-            """
-    
-            et = np.exp(t)
-            C = np.array(
-                [
-                    [1.0, 0.0, 0.0, 0.0],
-                    [0.0, 1.0 + factor * 1e4, 0.0, 0.0],
-                    [0.0, 0.0, 1.0, 0.0],
-                    [1.0, 1.0, 0.0, 1.0],
-                ]
-            )
-            b = np.array(
-                [rhs.diff[0], rhs.diff[1] + factor * 1e4 * et, rhs.diff[2], et]
-            )
-            u = np.linalg.solve(C, b)
-            solution = self.dtype_u(self.init)
-            solution.diff[:] = u[:3]
-            solution.alg[:] = u[3:]
-            return solution
+        Parameters
+        ----------
+        factor : float
+            Local stepsize or any other factor required for quadrature.
+        u0 : SemiexplicitArray
+            Initial guess for `u`.
+        t : float
+            Current time.
+        rhs : SemiexplicitArray
+            Right-hand side for the implicit system.
+
+        Returns
+        -------
+        SemiexplicitArray
+            Solution `u` of the system.
+        """
+
+        et = np.exp(t)
+        C = np.array(
+            [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0 + factor * 1e4, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0, 1.0],
+            ]
+        )
+        b = np.array([rhs.diff[0], rhs.diff[1] + factor * 1e4 * et, rhs.diff[2], et])
+        u = np.linalg.solve(C, b)
+        solution = self.dtype_u(self.init)
+        solution.diff[:] = u[:3]
+        solution.alg[:] = u[3:]
+        return solution
 
     def u_exact(self, t):
         """
