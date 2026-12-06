@@ -291,6 +291,7 @@ class IMEXSplitting(ABC):
     :math:`f = f_\mathrm{impl} + f_\mathrm{expl}` of the right-hand side of the
     differential equation.
     """
+
     supports_imex = True
 
     @abstractmethod

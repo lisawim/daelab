@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from daelab.impl.base.problems.semi_explicit_dae_problem import IMEXSplitting
 from daelab.impl.problems.linear_stiff_dae import LinearStiffDAE
 
 
@@ -69,7 +70,7 @@ def test_imex_parts_matches_for_a_given_state(
 
 
 @pytest.mark.parametrize("factor", [0.1, 0.025, 0.005])
-def test_solve_system_computes_solution_tha_solves_implicit_equations(factor):
+def test_solve_system_computes_solution_that_solves_implicit_equations(factor):
     prob = LinearStiffDAE()
 
     t = 0.37
@@ -82,5 +83,31 @@ def test_solve_system_computes_solution_tha_solves_implicit_equations(factor):
 
     assert np.allclose(
         u.diff - factor * prob.f_diff(u, t), rhs.diff, rtol=0.0, atol=1e-13
+    )
+    assert np.allclose(prob.f_alg(u, t), 0.0, rtol=0.0, atol=1e-13)
+
+
+def test_problem_supports_imex():
+    prob = LinearStiffDAE()
+
+    assert isinstance(prob, IMEXSplitting)
+    assert prob.supports_imex is True
+    assert prob.f_diff_impl is not None and prob.f_diff_expl is not None
+
+
+@pytest.mark.parametrize("factor", [0.1, 0.025, 0.005])
+def test_solve_system_imex_computes_solution_that_solves_implicit_equations(factor):
+    prob = LinearStiffDAE()
+
+    t = 0.37
+    u_ex = prob.u_exact(t)
+    rhs = prob.dtype_u(prob.init)
+    rhs.diff[:] = (0.5, 3.0, 0.25)
+    rhs.alg[:] = 0.0
+
+    u = prob.solve_system_imex(factor, u_ex, t, rhs)
+
+    assert np.allclose(
+        u.diff - factor * prob.f_diff_impl(u, t), rhs.diff, rtol=0.0, atol=1e-13
     )
     assert np.allclose(prob.f_alg(u, t), 0.0, rtol=0.0, atol=1e-13)
