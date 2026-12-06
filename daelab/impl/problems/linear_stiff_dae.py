@@ -100,26 +100,6 @@ class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
         self.newton_maxiter = newton_maxiter
         self.stop_at_maxiter = stop_at_maxiter
 
-    def f_diff(self, u, t):
-        """
-        Evaluate the differential equation `f(u, t)`.
-
-        Parameters
-        ----------
-        u : SemiexplicitArray
-            Numerical solution of differential and algebraic variables.
-        t : float
-            Current time of numerical solution.
-
-        Returns
-        -------
-        Array
-            Evaluated right-hand side of differential equation
-            at current time.
-        """
-
-        return self.f_diff_impl(u, t) + self.f_diff_expl(u, t)
-
     def f_diff_impl(self, u, t):
         """
         Evaluate implicit part of the differential equation `f(u, t)`.
