@@ -54,10 +54,26 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
             for j in range(m):
                 rhs.diff[:] += dt * (
                     self.QI[m, j] * self.f[j + 1].diff.impl[:]
-                    + self.QE[m, j] * self.f[j + 1].diff.impl[:]
+                    + self.QE[m, j] * self.f[j + 1].diff.expl[:]
                 )
 
             q = dt * self.QI[m, m]
-            self.u[m + 1] = prob.solve_system(q, self.u[m + 1], tau[m], rhs)
+            self.u[m + 1] = prob.solve_system_imex(q, self.u[m + 1], tau[m], rhs)
 
             self.f[m + 1] = prob.f(self.u[m + 1], tau[m])
+
+    def compute_residual(self, dt):
+        """Computes the residual."""
+        prob = self.problem
+
+        res_norm = []
+        res = NodeList(prob.dtype_u, prob.init, self.num_nodes - 1)
+        for m in range(self.num_nodes):
+            res[m].diff[:] += self.u[0].diff[:] - self.u[m + 1].diff[:]
+            for j in range(self.num_nodes):
+                res[m].diff[:] += dt * self.Q[m, j] * self.f[j + 1].diff[:]
+
+            res_norm.append(max(abs(res[m].diff[:])))
+
+        residual = max(res_norm)
+        return residual

@@ -1,6 +1,7 @@
 import numpy as np
 
 from daelab.impl.base.methods.sdc import SDCMethod
+from daelab.impl.base.problems.dae_problem import DAEProblem
 
 from qmat import QDELTA_GENERATORS
 
@@ -58,6 +59,15 @@ class IMEXSDCMethod(SDCMethod):
             quad_type=quad_type,
             node_type=node_type,
         )
+
+    def bind(self, problem: DAEProblem):
+        if not problem.supports_imex:
+            raise TypeError(
+                f"{type(self).__name__} requires an IMEX splitting, but "
+                f"{type(problem).__name__} does not provide one. "
+                "Derive the problem from IMEXSplitting."
+            )
+        return super().bind(problem)
 
     def get_QDelta_implicit(self, QI_type, k_sweep: int = None):
         r"""
