@@ -166,7 +166,6 @@ class SDCMethod(Method):
     def init_node_values(self, t, dt):
         """Initializes the values at internal nodes."""
 
-
         tau = [t + dt * node for node in self.nodes]
 
         self.f[0] = self.eval_f(self.u[0], t)
