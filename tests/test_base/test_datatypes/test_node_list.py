@@ -136,7 +136,6 @@ def test_setitem_should_raise_index_error_if_index_is_out_of_range(
 
 def test_flat_node_returns_flattened_view_of_node(array_node_list):
     for m in range(len(array_node_list)):
-        print("Type:", type(array_node_list[m]))
         flat = array_node_list.flat_node(m)
 
         assert flat.shape == (24,)
