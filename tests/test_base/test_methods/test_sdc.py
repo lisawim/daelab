@@ -1,11 +1,8 @@
 import numpy as np
 import pytest
 
-from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
 from daelab.impl.base.datatypes.node_list import NodeList
-from tests.test_base.test_problems.test_full_implicit_dae_problem import (
-    DummyImplicitDAE,
-)
+from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
 from daelab.impl.base.methods.sdc import SDCMethod
 
 from qmat.qcoeff.collocation import Collocation
@@ -16,56 +13,6 @@ class MockMethod:
         self.num_nodes = num_nodes
         self.quad_type = quad_type
         self.right_is_node = True
-
-
-class DummyDAE(SemiexplicitDAEProblem):
-    def __init__(
-        self,
-        nvars_diff=(2,),
-        nvars_alg=(1,),
-        dtype=float,
-        diff_index=2,
-        t_span=(0.0, 1.0),
-        name="Dummy DAE",
-    ):
-        """Initialization routine."""
-        super().__init__(
-            nvars_diff=nvars_diff,
-            nvars_alg=nvars_alg,
-            dtype=dtype,
-            diff_index=diff_index,
-            t_span=t_span,
-            name=name,
-        )
-
-        self.a = 10
-
-    def f_diff(self, u, t):
-        """Evaluate the differential equation `f(u, t)`."""
-        f1 = (
-            (self.a - 1 / (2 - t)) * u.diff[0]
-            + (2 - t) * self.a * u.alg[0]
-            + (3 - t) / (2 - t)
-        )
-        f2 = (
-            (1 - self.a) / (t - 2) * u.diff[0]
-            - u.diff[1]
-            + (self.a - 1) * u.alg[0]
-            + 2 * np.exp(t)
-        )
-        return (f1, f2)
-
-    def f_alg(self, u, t):
-        """Evaluate the algebraic equation `g(u, t)`."""
-        g = (t + 2) * u.diff[0] + (t**2 - 4) * u.diff[1] - (t**2 + t - 2) * np.exp(t)
-        return g
-
-    def u_exact(self, t):
-        """Computes the exact solution of `u` at time `t`."""
-        u = self.dtype_u(self.init)
-        u.diff[:] = (np.exp(t), np.exp(t))
-        u.alg[:] = -np.exp(t) / (2 - t)
-        return u
 
 
 def test_attributes_are_initialized_correctly():
@@ -93,8 +40,7 @@ def test_init_raises_value_error_if_quad_type_is_not_radau_right():
 
 
 def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
-    nvars = (3, 64)
-    problem = DummyImplicitDAE(nvars=nvars)
+    problem = LinearAscherPetzoldDAE()
 
     num_nodes = 3
     sdc = SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT")
@@ -103,12 +49,12 @@ def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
 
     assert isinstance(sdc.u, NodeList)
     assert isinstance(sdc.f, NodeList)
-    assert isinstance(sdc.problem, DummyImplicitDAE)
+    assert isinstance(sdc.problem, LinearAscherPetzoldDAE)
     assert len(sdc.u) == len(sdc.f) == num_nodes + 1
     for u_node in sdc.u:
-        assert u_node.shape == nvars
+        assert u_node.diff.shape == (2,) and u_node.alg.shape == (1,)
     for f_node in sdc.f:
-        assert f_node.shape == nvars
+        assert f_node.diff.shape == (2,) and f_node.alg.shape == (1,)
 
 
 def test_should_raise_value_error_if_num_nodes_is_less_than_two():
@@ -134,7 +80,7 @@ def test_generate_coefficients_should_return_arrays_of_size_num_nodes():
 
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
 def test_method_initializes_first_node_with_initial_condition(t):
-    problem = DummyDAE()
+    problem = LinearAscherPetzoldDAE()
     sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     sdc.setup(problem=problem)
@@ -148,7 +94,7 @@ def test_method_initializes_first_node_with_initial_condition(t):
 
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
 def test_init_node_values_spreads_initial_condition_to_all_entries_in_node_lists(t):
-    problem = DummyDAE()
+    problem = LinearAscherPetzoldDAE()
     sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     sdc.setup(problem=problem)
@@ -187,7 +133,7 @@ def test_update_node_values_should_raise_not_implemented_error():
 
 
 def test_step_update_returns_a_copy_of_value_at_last_node():
-    problem = DummyDAE()
+    problem = LinearAscherPetzoldDAE()
     sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     assert sdc.right_is_node
@@ -217,7 +163,7 @@ def test_step_update_returns_a_copy_of_value_at_last_node():
 
 
 def test_step_update_raises_value_error_if_quad_type_is_not_radau_right(monkeypatch):
-    problem = DummyDAE()
+    problem = LinearAscherPetzoldDAE()
     sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
 
     assert sdc.right_is_node
@@ -228,3 +174,42 @@ def test_step_update_raises_value_error_if_quad_type_is_not_radau_right(monkeypa
     match = "Use 'RADAU-RIGHT'. Collocation updates cannot be performed yet."
     with pytest.raises(ValueError, match=match):
         sdc.step_update()
+
+
+def test_dtype_f_is_semiexplicit_type_of_problem():
+    method = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    prob = LinearAscherPetzoldDAE()
+
+    sdc = method.bind(problem=prob)
+
+    assert sdc.dtype_f is prob.dtype_f
+
+
+def test_eval_f_returns_rhs():
+    method = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    prob = LinearAscherPetzoldDAE()
+
+    sdc = method.bind(problem=prob)
+
+    t = 0.3
+    u = prob.u_exact(t)
+
+    f = sdc.eval_f(u, t)
+
+    assert np.allclose(f.diff[:], prob.f_diff(u, t), rtol=0.0, atol=1e-14)
+    assert np.allclose(f.alg[:], prob.f_alg(u, t), rtol=0.0, atol=1e-14)
+
+
+def test_init_node_values_stores_rhs():
+    method = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    prob = LinearAscherPetzoldDAE()
+
+    sdc = method.bind(problem=prob)
+
+    t, dt = 0.3, 0.05
+    u0 = prob.u_exact(t)
+
+    sdc.u[0] = u0.copy()
+    sdc.init_node_values(t, dt)
+
+    assert all(type(f) is prob.dtype_f for f in sdc.f)
