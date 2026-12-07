@@ -321,3 +321,33 @@ def test_compute_residual_in_imex_sdc_is_max_norm_over_nodes_and_components(
     assert np.isclose(residual, expected_residual, rtol=0.0, atol=1e-14)
     for m in range(imex_sdc_c.num_nodes):
         assert np.isclose(expected_res[m].alg, 0.0, rtol=0.0, atol=1e-14)
+
+
+@pytest.mark.parametrize("num_nodes", [3, 4, 5])
+@pytest.mark.parametrize("QI_type", ["IE", "LU", "MIN-SR-S"])
+def test_results_of_both_sdc_c_schemes_match(num_nodes, QI_type, t=0.0, dt=0.01):
+    imex_sdc_c = IMEXConstrainedSDC(
+        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QI_type=QI_type, QE_type="EE"
+    )
+    sdc_c = ConstrainedSDC(
+        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type=QI_type
+    )
+    problem = LinearStiffDAE()
+
+    maxiter, restol = 45, 1e-14
+    imex_stepper = TimeStepper(
+        problem=problem, method=imex_sdc_c, maxiter=maxiter, restol=restol
+    )
+    stepper = TimeStepper(problem=problem, method=sdc_c, maxiter=maxiter, restol=restol)
+    prob = stepper.problem
+
+    u_init = prob.u_exact(t)
+    u_end_imex, u_end = imex_stepper.step(u_init, t, dt), stepper.step(u_init, t, dt)
+
+    u_ex = problem.u_exact(t + dt)
+    assert np.allclose(u_end.diff[:], u_ex.diff[:], rtol=0.0, atol=3e-11)
+    assert np.allclose(u_end.alg[:], u_ex.alg[:], rtol=0.0, atol=3e-11)
+    assert np.allclose(u_end_imex.diff[:], u_ex.diff[:], rtol=0.0, atol=3e-11)
+    assert np.allclose(u_end_imex.alg[:], u_ex.alg[:], rtol=0.0, atol=3e-11)
+    assert np.allclose(u_end_imex.diff[:], u_end.diff[:], rtol=0.0, atol=3e-11)
+    assert np.allclose(u_end_imex.alg[:], u_end.alg[:], rtol=0.0, atol=3e-11)
