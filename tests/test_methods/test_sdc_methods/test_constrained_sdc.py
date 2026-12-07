@@ -113,6 +113,12 @@ def test_compute_defect_equals_dt_times_Q_minus_QD_applied_to_f(
     problem = LinearManufacturedDAE()
     sdc_c = make_method(problem, num_nodes, QD_type)
 
+    t = 0.0
+    u0 = problem.u_exact(t)
+
+    sdc_c.u[0] = u0.copy()
+    sdc_c.init_node_values(t, dt)
+
     u_before, f_before = sdc_c.u, sdc_c.f
     F = np.stack([sdc_c.f[j + 1].diff.values for j in range(num_nodes)])
 

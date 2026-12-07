@@ -1,7 +1,10 @@
 from abc import ABC, abstractmethod
 import numpy as np
 
-from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
+from daelab.impl.base.datatypes.semiexplicit import (
+    SemiexplicitArray,
+    SemiexplicitIMEXArray,
+)
 from daelab.impl.base.problems.dae_problem import DAEProblem
 from daelab.impl.base.statistics.statistic import statistic
 
@@ -292,6 +295,7 @@ class IMEXSplitting(ABC):
     differential equation.
     """
 
+    dtype_f_imex = SemiexplicitIMEXArray
     supports_imex = True
 
     @abstractmethod
@@ -363,3 +367,25 @@ class IMEXSplitting(ABC):
             at current time.
         """
         return self.f_diff_impl(u, t) + self.f_diff_expl(u, t)
+
+    def f_imex(self, u, t):
+        """
+        Evaluate the complete right-hand side of the problem, i.e., `f(u, t)`
+        and `g(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        SemiexplicitIMEXArray
+            Evaluated right-hand side of differential and algebraic equations
+            at current time.
+        """
+        f = self.dtype_f_imex(self.init)
+        f[:] = ((self.f_diff_impl(u, t), self.f_diff_expl(u, t)), self.f_alg(u, t))
+        return f

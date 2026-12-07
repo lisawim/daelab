@@ -69,6 +69,10 @@ class SDCMethod(Method):
         self.f = None
 
     @property
+    def dtype_f(self):
+        return self.problem.dtype_f
+
+    @property
     def problem(self):
         """
         Provides access to the problem as private variable.
@@ -79,6 +83,9 @@ class SDCMethod(Method):
             The problem instance.
         """
         return self.__problem
+
+    def eval_f(self, u, t):
+        return self.problem.f(u, t)
 
     def setup(self, problem: DAEProblem) -> None:
         """
@@ -97,7 +104,7 @@ class SDCMethod(Method):
         prob = self.problem
 
         self.u = NodeList(prob.dtype_u, prob.init, self.num_nodes)
-        self.f = NodeList(prob.dtype_f, prob.init, self.num_nodes)
+        self.f = NodeList(self.dtype_f, prob.init, self.num_nodes)
 
     def _generate_coefficients(self):
         """
@@ -159,16 +166,14 @@ class SDCMethod(Method):
     def init_node_values(self, t, dt):
         """Initializes the values at internal nodes."""
 
-        prob = self.problem
-
         tau = [t + dt * node for node in self.nodes]
 
-        self.f[0] = prob.f(self.u[0], t)
+        self.f[0] = self.eval_f(self.u[0], t)
 
         # Initialization of provisional solution by spreading it to each node
         for m in range(1, self.num_nodes + 1):
             self.u[m] = self.u[0]
-            self.f[m] = prob.f(self.u[m], tau[m - 1])
+            self.f[m] = self.eval_f(self.u[m], tau[m - 1])
 
     def compute_defect(self):
         """Computes the defect term using `Q-Q_delta`."""
