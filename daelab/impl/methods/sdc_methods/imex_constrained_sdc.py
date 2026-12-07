@@ -1,3 +1,5 @@
+import numpy as np
+
 from daelab.impl.base.datatypes.node_list import NodeList
 from daelab.impl.base.methods.imex_sdc import IMEXSDCMethod
 
@@ -19,7 +21,7 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
 
         self.QI_type = QI_type
         self.QE_type = QE_type
-        
+
         self.QI = self.get_QDelta_implicit(QI_type=self.QI_type)
         self.QE = self.get_QDelta_explicit(QE_type=self.QE_type)
 
@@ -60,7 +62,7 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
             q = dt * self.QI[m, m]
             self.u[m + 1] = prob.solve_system_imex(q, self.u[m + 1], tau[m], rhs)
 
-            self.f[m + 1] = prob.f(self.u[m + 1], tau[m])
+            self.f[m + 1] = self.eval_f(self.u[m + 1], tau[m])
 
     def compute_residual(self, dt):
         """Computes the residual."""
@@ -71,9 +73,9 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
         for m in range(self.num_nodes):
             res[m].diff[:] += self.u[0].diff[:] - self.u[m + 1].diff[:]
             for j in range(self.num_nodes):
-                res[m].diff[:] += dt * self.Q[m, j] * self.f[j + 1].diff[:]
+                res[m].diff[:] += dt * self.Q[m, j] * self.f[j + 1].diff.full_rhs[:]
 
-            res_norm.append(max(abs(res[m].diff[:])))
+            res_norm.append(np.max(np.abs(res[m].diff[:])))
 
         residual = max(res_norm)
         return residual

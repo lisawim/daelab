@@ -60,6 +60,13 @@ class IMEXSDCMethod(SDCMethod):
             node_type=node_type,
         )
 
+    @property
+    def dtype_f(self):
+        return self.problem.dtype_f_imex
+
+    def eval_f(self, u, t):
+        return self.problem.f_imex(u, t)
+
     def bind(self, problem: DAEProblem):
         if not problem.supports_imex:
             raise TypeError(

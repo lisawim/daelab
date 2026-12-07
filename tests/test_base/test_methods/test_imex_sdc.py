@@ -1,9 +1,4 @@
-import numpy as np
-import pytest
-
 from daelab.impl.base.methods.imex_sdc import IMEXSDCMethod
-
-from qmat import QDELTA_GENERATORS
 
 
 def test_attributes_are_initialized_correctly():
