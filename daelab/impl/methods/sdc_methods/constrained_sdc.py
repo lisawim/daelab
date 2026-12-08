@@ -20,16 +20,33 @@ class ConstrainedSDC(SDCMethod):
         self.QD_type = QD_type
         self.QD = self.get_QDelta(QD_type=self.QD_type)
 
+    def compute_integral(self, dt: float):
+        """Computes the defect term using `Q-Q_delta`."""
+
+        prob = self.problem
+
+        integral = NodeList(prob.dtype_u, prob.init, self.num_nodes - 1)
+        for m in range(self.num_nodes):
+            for j in range(self.num_nodes):
+                integral[m].diff[:] += (
+                    dt * self.Q[m, j] * self.f[j + 1].diff[:]
+                )
+
+        return integral
+
     def compute_defect(self, dt: float):
         """Computes the defect term using `Q-Q_delta`."""
 
         prob = self.problem
 
+        integral = self.compute_integral(dt)
+
         defect = NodeList(prob.dtype_u, prob.init, self.num_nodes - 1)
         for m in range(self.num_nodes):
+            defect[m].diff[:] += integral[m].diff[:]
             for j in range(self.num_nodes):
-                defect[m].diff[:] += (
-                    dt * (self.Q[m, j] - self.QD[m, j]) * self.f[j + 1].diff[:]
+                defect[m].diff[:] -= (
+                    dt * self.QD[m, j] * self.f[j + 1].diff[:]
                 )
 
         return defect
