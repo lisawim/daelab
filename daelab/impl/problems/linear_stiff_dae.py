@@ -247,6 +247,52 @@ class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
         solution.alg[:] = u[3:]
         return solution
 
+    def solve_system_si(self, factor, u0, t, rhs):
+        """
+        Solves the linear implicit system by a direct solve. It solves
+        ``U.diff - factor * f_diff(rhs + factor * U, t) = 0.0`` together with
+        ``f_alg(rhs + factor * U, t) = 0`` with rhs.alg[:] = 0.0.
+
+        Parameters
+        ----------
+        factor : float
+            Local stepsize or any other factor required for quadrature.
+        u0 : SemiexplicitArray
+            Initial guess for `u`.
+        t : float
+            Current time.
+        rhs : SemiexplicitArray
+            Right-hand side for the implicit system.
+
+        Returns
+        -------
+        SemiexplicitArray
+            Solution `u` of the system.
+        """
+
+        et = np.exp(t)
+        C = np.array(
+            [
+                [1.0 - factor, 0.0, factor, -1.0],
+                [0.0, 1.0 + factor * 1e4, 0.0, 0.0],
+                [-factor, 0.0, 1.0, 0.0],
+                [factor, factor, 0.0, 1.0],
+            ]
+        )
+        b = np.array(
+            [
+                rhs.diff[0] - rhs.diff[2],
+                -1e4 * rhs.diff[1] + (1.0 + 1e4) * et,
+                rhs.diff[0],
+                -rhs.diff[0] - rhs.diff[1] + et,
+            ]
+        )
+        u = np.linalg.solve(C, b)
+        solution = self.dtype_u(self.init)
+        solution.diff[:] = u[:3]
+        solution.alg[:] = u[3:]
+        return solution
+
     def u_exact(self, t):
         """
         Computes the exact solution of `y` and `z` at time `t`.

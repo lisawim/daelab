@@ -22,7 +22,7 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
     .. math::
         0 = (t + 2) x_1 (t) + (t^2 - 4) x_2 (t) - (t^2 + t - 2) e^t,
 
-    for :math:`t \\in [0.0, 1.0]` with differential variables :math:`x_1`,
+    for :math:`t \in [0.0, 1.0]` with differential variables :math:`x_1`,
     :math:`x_2` and algebraic variable :math:`z`. The exact solution is given by
 
     .. math::
@@ -160,6 +160,88 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         return g
 
     def solve_system(self, factor, u0, t, rhs):
+        """
+        Solves the linear system using Newton's method.
+
+        Parameters
+        ----------
+        factor : float
+            Local stepsize or any other factor required for quadrature.
+        u0 : SemiexplicitArray
+            Initial guess for `u`.
+        t : float
+            Current time.
+        rhs : SemiexplicitArray
+            Right-hand side for the linear implicit system.
+
+        Returns
+        -------
+        SemiexplicitArray
+            Solution `u` of the linear system.
+
+        Raises
+        ------
+        NewtonError
+            If Newton's method computed nan values or if Newton's method
+            didn't converge to a solution with desired tolerance.
+        """
+        u = u0.copy()
+
+        n = 0
+        res = 99
+        while n < self.newton_maxiter:
+            f_diff, f_alg = self.f_diff(u, t), self.f_alg(u, t)
+
+            g_diff, g_alg = u.diff - factor * f_diff - rhs.diff, f_alg
+            g = np.concatenate((g_diff, g_alg))
+
+            # Check if g is close to zero
+            res = np.linalg.norm(g, np.inf)
+            if res < self.newton_tol:
+                break
+
+            # Inverse of dg
+            dg = np.array(
+                [
+                    [
+                        1.0 - factor * (self.a - 1.0 / (2.0 - t)),
+                        0.0,
+                        -factor * (2.0 - t) * self.a,
+                    ],
+                    [
+                        -factor * ((self.a - 1.0) / (2.0 - t)),
+                        1.0 + factor,
+                        -factor * (self.a - 1.0),
+                    ],
+                    [t + 2.0, t**2 - 4.0, 0.0],
+                ]
+            )
+
+            # Newton update
+            dx = np.linalg.solve(dg, g)
+
+            u.diff[:] -= dx[:2]
+            u.alg[0] -= dx[2]
+
+            n += 1
+
+        if not np.isfinite(res):
+            raise NewtonError(
+                f"Newton computed infinite values after {n} iteration(s)."
+            )
+
+        if n == self.newton_maxiter:
+            msg = f"Newton did not converge after {n} iterations, error is {res:.4f}."
+            if self.stop_at_maxiter:
+                raise NewtonError(msg)
+            else:
+                self.logger.warning(msg)
+
+        solution = self.dtype_u(self.init)
+        solution[:] = u
+        return solution
+
+    def solve_system_si(self, factor, u0, t, rhs):
         """
         Solves the linear system using Newton's method.
 

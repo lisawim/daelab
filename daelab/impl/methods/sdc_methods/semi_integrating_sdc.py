@@ -1,4 +1,3 @@
-from daelab.impl.base.datatypes.node_list import NodeList
 from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
 
 
