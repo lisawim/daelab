@@ -1,6 +1,6 @@
 import numpy as np
 
-from daelab.impl.base.errors.errors import NewtonError
+from daelab.impl.base.node_solvers.node_solvers import LinearDirectSolve
 from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
 
 
@@ -29,8 +29,9 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         (x_1(t), x_2(t), z(t)) = (e^t, e^t, -\frac{e^t}{2 - t}),
 
     so initial conditions are obtained by
-    :math:`(x_1(0), x_2(0), z(0)) = (x_{1,0}, x_{2,0}, z_0)`. The problem is
-    taken from [1]_.
+    :math:`(x_1(0), x_2(0), z(0)) = (x_{1,0}, x_{2,0}, z_0)`. Since the problem
+    is linear, the system at each node is solved directly (see
+    ``default_node_solver``). The problem is taken from [1]_.
 
     Parameters
     ----------
@@ -46,25 +47,11 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         Time domain where the problem lives. Default is `(0.0, 1.0)`.
     name : str, optional
         Name of the problem.
-    newton_tol : float, optional
-        Tolerance for Newton's method.
-    newton_maxiter : int, float
-        Number of maximum Newton iterations.
-    stop_at_maxiter : bool, optional
-        Flag to decide if simulation is stopped if maximum number of Newton
-        iterations is reached.
 
     Attributes
     ----------
     a : float
         Problem parameter. It is set to `10.0`.
-    newton_tol : float, optional
-        Tolerance for Newton's method.
-    newton_maxiter : int, float
-        Number of maximum Newton iterations.
-    stop_at_maxiter : bool, optional
-        Flag to decide if simulation is stopped if maximum number of Newton
-        iterations is reached.
 
     References
     ----------
@@ -81,9 +68,6 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         diff_index=2,
         t_span=(0.0, 1.0),
         name="Linear Ascher-Petzold DAE",
-        newton_tol=1e-13,
-        newton_maxiter=10,
-        stop_at_maxiter=False,
     ):
         """Initialization routine."""
         super().__init__(
@@ -97,9 +81,17 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
 
         self.a = 10.0
 
-        self.newton_tol = newton_tol
-        self.newton_maxiter = newton_maxiter
-        self.stop_at_maxiter = stop_at_maxiter
+    def default_node_solver(self):
+        """
+        The problem is linear, so each node system is solved directly.
+
+        Returns
+        -------
+        LinearSolve
+            Direct solver using the explicit linear form of the node system.
+        """
+
+        return LinearDirectSolve()
 
     def f_diff(self, u, t):
         """
@@ -159,87 +151,49 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         g[:] = g_val
         return g
 
-    def solve_system(self, factor, u0, t, rhs):
+    def jac_f_diff(self, u, t):
         """
-        Solves the linear system using Newton's method.
+        Jacobian blocks ``(df/dy, df/dz)``.
 
         Parameters
         ----------
-        factor : float
-            Local stepsize or any other factor required for quadrature.
-        u0 : SemiexplicitArray
-            Initial guess for `u`.
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
         t : float
-            Current time.
-        rhs : SemiexplicitArray
-            Right-hand side for the linear implicit system.
+            Current time of numerical solution.
 
         Returns
         -------
-        SemiexplicitArray
-            Solution `u` of the linear system.
-
-        Raises
-        ------
-        NewtonError
-            If Newton's method computed nan values or if Newton's method
-            didn't converge to a solution with desired tolerance.
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(2, 2)`` and ``(2, 1)``.
         """
-        u = u0.copy()
 
-        n = 0
-        res = 99
-        while n < self.newton_maxiter:
-            f_diff, f_alg = self.f_diff(u, t), self.f_alg(u, t)
+        fy = np.array(
+            [[self.a - 1.0 / (2.0 - t), 0.0], [(1.0 - self.a) / (t - 2.0), -1.0]]
+        )
+        fz = np.array([[(2.0 - t) * self.a], [self.a - 1.0]])
+        return fy, fz
 
-            g_diff, g_alg = u.diff - factor * f_diff - rhs.diff, f_alg
-            g = np.concatenate((g_diff, g_alg))
+    def jac_f_alg(self, u, t):
+        """
+        Jacobian blocks ``(dg/dy, dg/dz)`` of the algebraic equation.
 
-            # Check if g is close to zero
-            res = np.linalg.norm(g, np.inf)
-            if res < self.newton_tol:
-                break
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
 
-            # Inverse of dg
-            dg = np.array(
-                [
-                    [
-                        1.0 - factor * (self.a - 1.0 / (2.0 - t)),
-                        0.0,
-                        -factor * (2.0 - t) * self.a,
-                    ],
-                    [
-                        -factor * ((self.a - 1.0) / (2.0 - t)),
-                        1.0 + factor,
-                        -factor * (self.a - 1.0),
-                    ],
-                    [t + 2.0, t**2 - 4.0, 0.0],
-                ]
-            )
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(2, 1)`` and ``(1, 1)``.
+        """
 
-            # Newton update
-            dx = np.linalg.solve(dg, g)
-
-            u.diff[:] -= dx[:2]
-            u.alg[0] -= dx[2]
-
-            n += 1
-
-        if not np.isfinite(res):
-            raise NewtonError(
-                f"Newton computed infinite values after {n} iteration(s)."
-            )
-
-        if n == self.newton_maxiter:
-            msg = f"Newton did not converge after {n} iterations, error is {res:.4f}."
-            if self.stop_at_maxiter:
-                raise NewtonError(msg)
-            else:
-                self.logger.warning(msg)
-
-        solution = self.dtype_u(self.init)
-        solution[:] = u
-        return solution
+        gy = np.array([[t + 2.0, t**2 - 4.0]])
+        gz = np.zeros((1, 1))
+        return gy, gz
 
     def u_exact(self, t):
         """
