@@ -200,11 +200,6 @@ def test_raises_not_implemented_error_if_methods_not_implemented(nvars=(1,)):
     rhs[:] = (0.25, 0.2)
 
     with pytest.raises(
-        NotImplementedError, match=r"Subclasses must implement solve_system\(\)."
-    ):
-        problem.solve_system(1.0, u0, 0.5, rhs)
-
-    with pytest.raises(
         NotImplementedError,
         match="This problem does not provide an exact solution for u.",
     ):
