@@ -1,37 +1,34 @@
-import logging
 import numpy as np
 import pytest
-import re
 
 from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
-from daelab.impl.base.errors.errors import NewtonError
+from daelab.impl.base.node_solvers.node_solvers import LinearDirectSolve
 from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
 
 
-def u_of(problem, x, z):
-    arr = problem.dtype_u(problem.init)
-    arr[:] = (x, z)
-    return arr
-
-
-def make_problem_with_newton_params(
-    newton_tol=1e-13, newton_maxiter=10, stop_at_maxiter=False
-):
-    problem = LinearAscherPetzoldDAE(
-        newton_tol=newton_tol,
-        newton_maxiter=newton_maxiter,
-        stop_at_maxiter=stop_at_maxiter,
+SAMPLES = [
+    (
+        np.random.default_rng(s).standard_normal(2),
+        np.random.default_rng(s + 50).standard_normal(1),
+        t,
     )
-    return problem
+    for s, t in [(0, 0.0), (1, 0.37), (2, 1.0)]
+]
 
 
-def fake_solve(dg, g):
-    return np.full(3, np.nan)
+@pytest.fixture
+def problem():
+    return LinearAscherPetzoldDAE()
 
 
-def test_attributes_are_initialized_by_default_after_instantiation():
-    problem = LinearAscherPetzoldDAE()
+def _make(problem, y, z):
+    u = problem.dtype_u(problem.init)
+    u.diff[...] = y
+    u.alg[...] = z
+    return u
 
+
+def test_attributes_are_initialized_by_default_after_instantiation(problem):
     assert problem.dtype_u is SemiexplicitArray, (
         "dtype_u is not of SemiexplicitArray type."
     )
@@ -54,97 +51,30 @@ def test_attributes_are_initialized_by_default_after_instantiation():
 
 
 @pytest.mark.parametrize("t", np.random.uniform(0.0, 1.0, size=100))
-def test_f_diff_returns_correct_rhs(t):
+def test_f_diff_returns_correct_rhs(problem, t):
     """
     Checks if f_diff returns correct rhs, and also checks consistency of values.
     """
-    problem = LinearAscherPetzoldDAE()
-
     x, z = (np.exp(t), np.exp(t)), -np.exp(t) / (2.0 - t)
-    u = u_of(problem, x, z)
+    u = _make(problem, x, z)
 
     expected = (np.exp(t), np.exp(t))
     np.testing.assert_allclose(problem.f_diff(u, t), expected, rtol=0.0, atol=1e-14)
 
 
 @pytest.mark.parametrize("t", np.random.uniform(0.0, 1.0, size=100))
-def test_f_alg_returns_zero(t):
+def test_f_alg_returns_zero(problem, t):
     """
     Checks if f_alg is zero, and also checks consistency of values.
     """
-    problem = LinearAscherPetzoldDAE()
-
     x, z = (np.exp(t), np.exp(t)), -np.exp(t) / (2.0 - t)
-    u = u_of(problem, x, z)
+    u = _make(problem, x, z)
 
     np.testing.assert_allclose(problem.f_alg(u, t), 0.0, rtol=0.0, atol=1e-14)
 
 
-def test_solve_system_accurately_solves_the_node_system():
-    prob = LinearAscherPetzoldDAE()
-    t0 = 0.0
-    u0 = prob.u_exact(t=t0)
-    x0, z0 = u0
-
-    u0, rhs = prob.dtype_u(prob.init), prob.dtype_u(prob.init)
-    u0[:], rhs[:] = (x0, z0), (x0, z0)
-
-    dt = 0.001
-    u = prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
-    x, z = u
-
-    u1 = prob.u_exact(t=t0 + dt)
-    x1, z1 = u1
-    np.testing.assert_allclose(x, x1, atol=0.01, rtol=0)
-    np.testing.assert_allclose(z, z1, atol=0.5, rtol=0)
-
-
-@pytest.mark.parametrize("stop_at_maxiter", [True, False])
-def test_solve_system_handles_the_run_setting_stop_at_maxiter(caplog, stop_at_maxiter):
-    prob = make_problem_with_newton_params(
-        newton_maxiter=1, stop_at_maxiter=stop_at_maxiter
-    )
-    t0 = 0.0
-    u0 = prob.u_exact(t=t0)
-    x0, z0 = u0
-
-    u0, rhs = prob.dtype_u(prob.init), prob.dtype_u(prob.init)
-    u0[:], rhs[:] = (x0, z0), (x0, z0)
-
-    dt = 0.001
-    match = "Newton did not converge after 1 iterations, error is 0.0010."
-    if stop_at_maxiter:
-        with pytest.raises(Exception, match=match):
-            prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
-    else:
-        with caplog.at_level(logging.WARNING):
-            prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
-
-        assert match in caplog.text
-
-
-def test_solve_system_handles_correctly_if_nan_values_arise(monkeypatch):
-    monkeypatch.setattr(np.linalg, "solve", fake_solve)
-
-    prob = make_problem_with_newton_params(newton_maxiter=2)
-    t0 = 0.0
-
-    u_init = prob.u_exact(t0)
-    x0, z0 = u_init
-
-    u0, rhs = prob.dtype_u(prob.init), prob.dtype_u(prob.init)
-    u0[:], rhs[:] = (x0, z0), (x0, z0)
-
-    dt = 0.01
-    match = "Newton computed infinite values after 2 iteration(s)."
-    with pytest.raises(NewtonError, match=re.escape(match)):
-        prob.solve_system(factor=dt, u0=u0, t=t0, rhs=rhs)
-
-
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
-def test_u_exact_returns_correct_solution(t):
-    problem = LinearAscherPetzoldDAE()
-
+def test_u_exact_returns_correct_solution(problem, t):
     u = problem.u_exact(t)
     x, z = u
 
@@ -153,9 +83,7 @@ def test_u_exact_returns_correct_solution(t):
 
 
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
-def test_f_returns_f_diff_and_f_alg(t):
-    problem = LinearAscherPetzoldDAE()
-
+def test_f_returns_f_diff_and_f_alg(problem, t):
     u = problem.u_exact(t)
     f = problem.f(u, t)
     f_diff = problem.f_diff(u, t)
@@ -171,9 +99,8 @@ def test_f_returns_f_diff_and_f_alg(t):
 
 
 @pytest.mark.parametrize("name", ["f_diff", "f_alg", "f"])
-def test_rhs_methods_return_new_objects_and_leave_u_unchanged(name):
-    problem = LinearAscherPetzoldDAE()
-    u = u_of(problem, (1.0, 2.0), 0.5)
+def test_rhs_methods_return_new_objects_and_leave_u_unchanged(problem, name):
+    u = _make(problem, (1.0, 2.0), 0.5)
     diff_before, alg_before = u.diff.values.copy(), u.alg.values.copy()
 
     first, second = getattr(problem, name)(u, 0.5), getattr(problem, name)(u, 0.5)
@@ -191,3 +118,52 @@ def test_rhs_methods_return_new_objects_and_leave_u_unchanged(name):
     second_part = second.diff if name == "f" else second
     first_part[0] = 1234.0
     assert second_part[0] != 1234.0
+
+
+def test_jacobians_have_the_correct_shape(problem):
+    y, z, t = SAMPLES[0]
+    u = _make(problem, y, z)
+
+    n_d = int(np.prod(problem.nvars_diff))
+    n_a = int(np.prod(problem.nvars_alg))
+
+    fy, fz = problem.jac_f_diff(u, t)
+    gy, gz = problem.jac_f_alg(u, t)
+    assert fy.shape == (n_d, n_d) and fz.shape == (n_d, n_a)
+    assert gy.shape == (n_a, n_d) and gz.shape == (n_a, n_a)
+
+
+def _fd_blocks(func, problem, y, z, t, eps=1e-7):
+    f0 = np.asarray(func(_make(problem, y, z), t)[...]).ravel()
+    jy, jz = np.zeros((f0.size, y.size)), np.zeros((f0.size, z.size))
+    for J, var, n in ((jy, "y", y.size), (jz, "z", z.size)):
+        for j in range(n):
+            e = np.zeros(n)
+            e[j] = eps
+            args_p = (y + e, z) if var == "y" else (y, z + e)
+            args_m = (y - e, z) if var == "y" else (y, z - e)
+            J[:, j] = (
+                np.ravel(func(_make(problem, *args_p), t)[...])
+                - np.ravel(func(_make(problem, *args_m), t)[...])
+            ) / (2 * eps)
+    return jy, jz
+
+
+@pytest.mark.parametrize("y, z, t", SAMPLES)
+@pytest.mark.parametrize(
+    "func, jac", [("f_diff", "jac_f_diff"), ("f_alg", "jac_f_alg")]
+)
+def test_jacobians_match_finite_differences(problem, func, jac, y, z, t):
+    jy, jz = getattr(problem, jac)(_make(problem, y, z), t)
+    jy_fd, jz_fd = _fd_blocks(getattr(problem, func), problem, y, z, t)
+
+    np.testing.assert_allclose(jy, jy_fd, rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(jz, jz_fd, rtol=1e-9, atol=1e-9)
+
+
+def test_default_node_solver_is_linear_solve(problem):
+    assert isinstance(problem.default_node_solver(), LinearDirectSolve)
+
+
+def test_hand_written_solve_is_gone(problem):
+    assert not hasattr(problem, "solve_system")

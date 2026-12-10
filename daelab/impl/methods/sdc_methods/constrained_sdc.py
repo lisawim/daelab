@@ -1,20 +1,49 @@
 from daelab.impl.base.datatypes.node_list import NodeList
 from daelab.impl.base.methods.sdc import SDCMethod
+from daelab.impl.base.nodesystems.semiexplicit_node_system import (
+    SemiexplicitNodeSystem,
+)
 
 
 class ConstrainedSDC(SDCMethod):
+    r"""
+    Constrained SDC for semi-explicit DAEs. At each node the system
+
+    .. math::
+        Y - \alpha f(Y, Z, \tau_m) = y_\mathrm{base}, \qquad
+        0 = g(Y, Z, \tau_m)
+
+    is solved for :math:`(Y, Z)` with :math:`\alpha = \Delta t\, Q^\Delta_{mm}`.
+
+    Parameters
+    ----------
+    num_nodes : int
+        Number of collocation nodes.
+    quad_type : str
+        Type of quadrature.
+    QD_type : str
+        Type of the preconditioner :math:`Q^\Delta`.
+    node_type : str, optional
+        Type of the collocation nodes. Default is ``"LEGENDRE"``.
+    node_solver : NodeSolver or None, optional
+        Solver for the node systems. If `None`, the problem's
+        ``default_node_solver()`` is used.
+    """
+
     def __init__(
         self,
         num_nodes: int,
         quad_type: str,
         QD_type: str,
         node_type: str = "LEGENDRE",
+        node_solver=None,
     ):
         """Initialization routine."""
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
             node_type=node_type,
+            node_solver=node_solver,
         )
 
         self.QD_type = QD_type
@@ -34,8 +63,44 @@ class ConstrainedSDC(SDCMethod):
 
         return integral
 
+    def f_implicit(self, u, t):
+        """Part of the differential right-hand side treated implicitly."""
+        return self.problem.f_diff(u, t)
+
+    def jac_f_implicit(self, u, t):
+        """Jacobian blocks ``(dy, dz)`` of ``f_implicit``."""
+        return self.problem.jac_f_diff(u, t)
+
+    def node_system(self, t, alpha, rhs):
+        """
+        System ``Y - alpha f(Y, Z, t) = rhs.diff``, ``g(Y, Z, t) = 0``.
+
+        Parameters
+        ----------
+        t : float
+            Time at the node.
+        alpha : float
+            ``dt * QD[m, m]``.
+        rhs : SemiexplicitArray
+            Known part ``y_base`` in ``rhs.diff``.
+
+        Returns
+        -------
+        SemiexplicitNodeSystem
+            The system in the unknowns ``(Y, Z)``.
+        """
+
+        return SemiexplicitNodeSystem(
+            self.problem,
+            t,
+            self.f_implicit,
+            self.jac_f_implicit,
+            rhs=rhs,
+            c=alpha,
+        )
+
     def compute_defect(self, dt: float):
-        """Computes the defect term using `Q-Q_delta`."""
+        """Computes ``dt * [(Q - QI) f_impl + (Q - QE) f_expl]``."""
 
         prob = self.problem
 
@@ -67,8 +132,8 @@ class ConstrainedSDC(SDCMethod):
             for j in range(m):
                 rhs.diff[:] += dt * self.QD[m, j] * self.f[j + 1].diff[:]
 
-            q = dt * self.QD[m, m]
-            self.u[m + 1] = prob.solve_system(q, self.u[m + 1], tau[m], rhs)
+            system = self.node_system(tau[m], dt * self.QD[m, m], rhs)
+            self.u[m + 1] = self.node_solver.solve(system, self.u[m + 1])
 
             self.f[m + 1] = prob.f(self.u[m + 1], tau[m])
 

@@ -1,5 +1,6 @@
 import numpy as np
 
+from daelab.impl.base.node_solvers.node_solvers import LinearDirectSolve
 from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
 
 
@@ -20,6 +21,8 @@ class LinearManufacturedDAE(SemiexplicitDAEProblem):
         (y(t), z(t)) = (e^{-4 t}, -2 e^{-4 t}),
 
     so initial conditions are obtained by :math:`(y(0.0), z(0.0)) = (y_0, z_0)`.
+    Since the problem is linear, the system at each node is solved directly
+    (see ``default_node_solver``).
 
     Parameters
     ----------
@@ -57,6 +60,18 @@ class LinearManufacturedDAE(SemiexplicitDAEProblem):
             t_span=t_span,
             name=name,
         )
+
+    def default_node_solver(self):
+        """
+        The problem is linear, so each node system is solved directly.
+
+        Returns
+        -------
+        LinearSolve
+            Direct solver using the explicit linear form of the node system.
+        """
+
+        return LinearDirectSolve()
 
     def f_diff(self, u, t):
         """
@@ -96,39 +111,43 @@ class LinearManufacturedDAE(SemiexplicitDAEProblem):
         """
         return -2 * u.diff - u.alg
 
-    def solve_system(self, factor, u0, t, rhs):
+    def jac_f_diff(self, u, t):
         """
-        Solves the linear implicit system by a direct solve.
+        Jacobian blocks ``(df/dy, df/dz)``.
 
         Parameters
         ----------
-        factor : float
-            Local stepsize or any other factor required for quadrature.
-        u0 : SemiexplicitArray
-            Initial guess for `u`.
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
         t : float
-            Current time.
-        rhs : SemiexplicitArray
-            Right-hand side for the linear implicit system.
+            Current time of numerical solution.
 
         Returns
         -------
-        SemiexplicitArray
-            Solution `u` of the linear system.
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(1, 1)``.
         """
-        b = np.r_[rhs.diff[:], 0.0]
-        C = np.array(
-            [
-                [1 + factor * 2.0, -factor * 1.0],
-                [-2.0, -1.0],
-            ]
-        )
 
-        u = np.linalg.solve(C, b)
+        return np.array([[-2.0]]), np.array([[1.0]])
 
-        solution = self.dtype_u(self.init)
-        solution[:] = (u[0], u[1])
-        return solution
+    def jac_f_alg(self, u, t):
+        """
+        Jacobian blocks ``(dg/dy, dg/dz)`` of the algebraic equation.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(1, 1)``.
+        """
+
+        return np.array([[-2.0]]), np.array([[-1.0]])
 
     def solve_system_si(self, factor, u0, t, rhs):
         """

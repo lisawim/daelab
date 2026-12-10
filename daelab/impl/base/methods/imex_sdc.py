@@ -33,6 +33,9 @@ class IMEXSDCMethod(SDCMethod):
         the explicit part of the SDC scheme.
     node_type : str
         Type of nodes. Default is ``"LEGENDRE".``
+    node_solver : NodeSolver or None, optional
+        Solver for the node systems. If `None`, the problem's
+        ``default_node_solver()`` is used.
 
     Attributes
     ----------
@@ -46,6 +49,12 @@ class IMEXSDCMethod(SDCMethod):
         Explicit part of the SDC method.
     node_type : str
         Type of nodes.
+
+    Notes
+    -----
+    IMEX methods store the right-hand side with separated implicit and
+    explicit part, i.e., as ``problem.dtype_f_imex`` evaluated by
+    ``problem.f_imex``.
     """
 
     def __init__(
@@ -53,18 +62,45 @@ class IMEXSDCMethod(SDCMethod):
         num_nodes: int,
         quad_type: str,
         node_type: str = "LEGENDRE",
+        node_solver=None,
     ):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
             node_type=node_type,
+            node_solver=node_solver,
         )
 
     @property
     def dtype_f(self):
+        """
+        Provides access to the problem-dependend datatype for imex treatment.
+
+        Returns
+        -------
+        IMEXArray or SemiexplicitIMEXArray
+            The problem datatype.
+        """
         return self.problem.dtype_f_imex
 
     def eval_f(self, u, t):
+        """
+        Wrapper method to evaluate the differential equation `f(u, t)` using
+        an imex splitting.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variable.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        IMEXArray
+            Evaluated right-hand side of differential equation
+            at current time.
+        """
         return self.problem.f_imex(u, t)
 
     def bind(self, problem: DAEProblem):

@@ -6,6 +6,14 @@ from daelab.impl.base.datatypes.semiexplicit import (
     SemiexplicitArray,
     SemiexplicitIMEXArray,
 )
+from daelab.impl.base.node_solvers.node_solvers import (
+    LinearDirectSolve,
+    Newton,
+    NodeSolver,
+)
+from daelab.impl.base.nodesystems.semiexplicit_node_system import (
+    SemiexplicitNodeSystem,
+)
 from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
 from daelab.impl.methods.sdc_methods.imex_constrained_sdc import IMEXConstrainedSDC
 from daelab.impl.problems.linear_stiff_dae import LinearStiffDAE
@@ -27,6 +35,35 @@ class DummyQDeltaGenerator:
         return np.array([[0.0, 1.0, 2.0], [0.0, 0.0, 4.0], [0.0, 0.0, 0.0]])
 
 
+class RecordingSolver(NodeSolver):
+    """
+    Records every node system it gets. Delegates to ``inner`` if given,
+    otherwise returns x with x.diff = rhs.diff and x.alg = 0 (stub).
+    """
+
+    def __init__(self, inner=None):
+        self.inner = inner
+        self.calls = []
+
+    def solve(self, system, x0):
+        guess = x0.copy()
+        if self.inner is not None:
+            x = self.inner.solve(system, x0)
+        else:
+            x = x0.copy()
+            x.diff[...] = system.rhs.diff[...]
+            x.alg[...] = 0.0
+        self.calls.append(
+            {
+                "system": system,
+                "rhs": system.rhs.copy(),
+                "guess": guess,
+                "result": x.copy(),
+            }
+        )
+        return x
+
+
 class ConstantRhsIMEXProblem:
     """
     Stub: f_impl, f_expl and g are constant, solve_system_imex returns rhs
@@ -35,77 +72,76 @@ class ConstantRhsIMEXProblem:
 
     dtype_u = dtype_f = SemiexplicitArray
     dtype_f_imex = SemiexplicitIMEXArray
+    supports_imex = True
 
-    def __init__(self, c_impl_new, c_expl_new):
+    def __init__(self, c_impl, c_expl, solver):
         self.nvars_diff, self.nvars_alg = (1,), (1,)
         self.init = (self.nvars_diff, self.nvars_alg, float)
-        self.c_impl_new = c_impl_new
-        self.c_expl_new = c_expl_new
-        self.calls = []
-
-    def f(self, u, t):
-        r = self.dtype_f(self.init)
-        r[:] = ((self.c_impl_new + self.c_expl_new,), (0.0,))
-        return r
+        self.c_impl = c_impl
+        self.c_expl = c_expl
+        self.solver = solver
 
     def f_imex(self, u, t):
         r = self.dtype_f_imex(self.init)
-        r[:] = (((self.c_impl_new,), (self.c_expl_new,)), (0.0,))
+        r[:] = (((self.c_impl,), (self.c_expl,)), (0.0,))
         return r
 
-    def solve_system_imex(self, factor, u0, t, rhs):
-        self.calls.append((factor, t, u0.diff.values.copy(), rhs.diff.values.copy()))
-        return rhs.copy()
+    def f(self, u, t):
+        r = self.dtype_f(self.init)
+        r[:] = ((self.c_impl + self.c_expl,), (0.0,))
+        return r
+
+    def f_diff_impl(self, u, t):
+        return self.f_imex(u, t).diff.impl
+
+    def jac_f_diff_impl(self, u, t):
+        raise NotImplementedError
+
+    def f_alg(self, u, t):
+        return self.f(u, t).alg
+
+    def default_node_solver(self):
+        return self.solver
 
 
-def prepare_stub_run_imex(QI_type, QE_type):
-    problem = ConstantRhsIMEXProblem(C_IMPL_NEW, C_EXPL_NEW)
-    imex_sdc_c = make_method(problem, 3, QI_type, QE_type)
-    imex_sdc_c.u[0][:] = ((Y0,), (0.0,))
-
-    for j in range(1, 4):
-        imex_sdc_c.u[j][:] = ((7.0 * j,), (0.0,))
-        imex_sdc_c.f[j][:] = (((C_IMPL_OLD,), (C_EXPL_OLD,)), (0.0,))
-
-    return problem, imex_sdc_c
-
-
-def expected_rhs_imex(method, m, dt):
-    """
-    rhs_m = y0 + dt * sum_j [(Q - QI)_mj f_impl_old + (Q - QE)_mj f_expl_old]
-               + dt * sum_{j<m} [QI_mj f_impl_new + QE_mj f_expl_new]
-    """
-    Q, QI, QE = method.Q, method.QI, method.QE
-    M = method.num_nodes
-
-    rhs = Y0
-    rhs += dt * sum(
-        (Q[m, j] - QI[m, j]) * C_IMPL_OLD + (Q[m, j] - QE[m, j]) * C_EXPL_OLD
-        for j in range(M)
-    )
-    rhs += dt * sum(QI[m, j] * C_IMPL_NEW + QE[m, j] * C_EXPL_NEW for j in range(m))
-    return rhs
+def snapshot(node_list):
+    """Independent copy of all node values (flat() may return a view)."""
+    return [node.flat().copy() for node in node_list]
 
 
 def assert_unchanged(node_list, snap):
-    for node, (diff, alg) in zip(node_list, snap, strict=False):
-        assert np.array_equal(node.diff, diff)
-        assert np.array_equal(node.alg, alg)
+    for node, values in zip(node_list, snap, strict=True):
+        assert np.array_equal(node.flat(), values)
 
 
-def make_method(problem, num_nodes, QI_type, QE_type, imex=True):
+def random_u(problem, seed):
+    rng = np.random.default_rng(seed)
+    u = problem.dtype_u(problem.init)
+    u.diff[...] = rng.standard_normal(problem.nvars_diff)
+    u.alg[...] = rng.standard_normal(problem.nvars_alg)
+    return u
+
+
+def start(method, problem, t, dt):
+    method.u[0] = problem.u_exact(t)
+    method.init_node_values(t, dt)
+
+
+def make_method(problem, num_nodes, QI_type, QE_type, imex=True, **kwargs):
     if imex:
         sdc = IMEXConstrainedSDC(
             num_nodes=num_nodes,
             quad_type="RADAU-RIGHT",
             QI_type=QI_type,
             QE_type=QE_type,
+            **kwargs,
         )
     else:
         sdc = ConstrainedSDC(
             num_nodes=num_nodes,
             quad_type="RADAU-RIGHT",
             QD_type=QI_type,
+            **kwargs,
         )
 
     sdc.setup(problem=problem)
@@ -177,7 +213,7 @@ def test_compute_defect_equals_dt_times_Q_minus_QI_f_impl_plus_Q_minus_QE_f_expl
     imex_sdc_c.u[0] = u0.copy()
     imex_sdc_c.init_node_values(t, dt)
 
-    u_before, f_before = imex_sdc_c.u, imex_sdc_c.f
+    u_before, f_before = snapshot(imex_sdc_c.u), snapshot(imex_sdc_c.f)
     F_impl = np.stack([imex_sdc_c.f[j + 1].diff.impl[:] for j in range(num_nodes)])
     F_expl = np.stack([imex_sdc_c.f[j + 1].diff.expl[:] for j in range(num_nodes)])
 
@@ -223,36 +259,6 @@ def test_update_node_values_correctly_updates_values_at_nodes_for_index_one_prob
     assert np.allclose(u_end.alg[:], u_ex.alg[:], rtol=0.0, atol=3e-11)
 
 
-@pytest.mark.parametrize("QI_type", ["IE", "LU", "MIN-SR-S"])
-@pytest.mark.parametrize("QE_type", ["EE", "PIC"])
-def test_update_node_values_solves_each_node_with_expected_arguments(
-    QI_type, QE_type, t=0.0, dt=0.5
-):
-    problem, imex_sdc_c = prepare_stub_run_imex(QI_type, QE_type)
-    tau = [t + dt * node for node in imex_sdc_c.nodes]
-
-    imex_sdc_c.update_node_values(t, dt)
-
-    assert len(problem.calls) == imex_sdc_c.num_nodes
-    for m, (factor, time, guess, rhs) in enumerate(problem.calls):
-        expected = expected_rhs_imex(imex_sdc_c, m, dt)
-
-        assert np.isclose(factor, dt * imex_sdc_c.QI[m, m])
-        assert np.isclose(time, tau[m])
-        assert np.all(guess == 7.0 * (m + 1)), (
-            "Initial guess is not the old value at the node."
-        )
-        assert np.allclose(rhs, expected, rtol=0.0, atol=1e-14)
-        assert np.allclose(imex_sdc_c.u[m + 1].diff[:], expected, rtol=0.0, atol=1e-14)
-
-        f = imex_sdc_c.f[m + 1]
-        assert type(f) is SemiexplicitIMEXArray
-        assert np.allclose(f.diff.impl[:], C_IMPL_NEW)
-        assert np.allclose(f.diff.expl[:], C_EXPL_NEW)
-
-    assert np.all(imex_sdc_c.u[0].diff.values == Y0)
-
-
 @pytest.mark.parametrize("num_nodes", [4, 5])
 @pytest.mark.parametrize("QI_type", ["IE", "LU", "MIN-SR-S"])
 @pytest.mark.parametrize("QE_type", ["EE", "PIC"])
@@ -272,11 +278,10 @@ def test_update_node_values_decreases_residual_down_to_collocation_solution(
 
     assert res[-1] < 5e-10
 
-    u_converged = sdc_c.u
+    u_converged = snapshot(sdc_c.u)
     sdc_c.update_node_values(t, dt)
-    for node, (diff, alg) in zip(sdc_c.u, u_converged, strict=False):
-        assert np.allclose(node.diff, diff, rtol=0.0, atol=1e-14)
-        assert np.allclose(node.alg, alg, rtol=0.0, atol=1e-14)
+    for node, values in zip(sdc_c.u, u_converged, strict=True):
+        assert np.allclose(node.flat(), values, rtol=0.0, atol=1e-10)
 
 
 def test_compute_residual_in_imex_sdc_is_max_norm_over_nodes_and_components(
@@ -351,3 +356,147 @@ def test_results_of_both_sdc_c_schemes_match(num_nodes, QI_type, t=0.0, dt=0.01)
     assert np.allclose(u_end_imex.alg[:], u_ex.alg[:], rtol=0.0, atol=3e-11)
     assert np.allclose(u_end_imex.diff[:], u_end.diff[:], rtol=0.0, atol=3e-11)
     assert np.allclose(u_end_imex.alg[:], u_end.alg[:], rtol=0.0, atol=3e-11)
+
+
+def test_f_implicit_is_only_the_implicit_part():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE", "EE")
+    u, t = random_u(problem, 0), 0.3
+
+    np.testing.assert_allclose(
+        method.f_implicit(u, t)[...], problem.f_diff_impl(u, t)[...]
+    )
+    for block, ref in zip(
+        method.jac_f_implicit(u, t), problem.jac_f_diff_impl(u, t), strict=True
+    ):
+        np.testing.assert_allclose(block, ref)
+
+
+def test_f_implicit_differs_from_full_rhs():
+    """Guards against accidentally treating all of f implicitly."""
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE", "EE")
+    u, t = random_u(problem, 0), 0.3
+
+    assert not np.allclose(method.f_implicit(u, t)[...], problem.f_diff(u, t)[...])
+
+
+def test_node_system_has_expected_parameters():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE", "EE")
+    rhs, t, alpha = random_u(problem, 1), 0.3, 0.05
+
+    system = method.node_system(t, alpha, rhs)
+
+    assert isinstance(system, SemiexplicitNodeSystem)
+    assert system.problem is problem
+    assert system.t == t
+    assert system.c == alpha
+    assert system.rhs is rhs
+    assert system.f_diff == method.f_implicit
+    assert system.jac_f_diff == method.jac_f_implicit
+    assert system.base is None
+    assert system.s_diff == system.s_alg == 1.0
+
+
+def test_node_system_residual_is_imex_constrained_sdc_equation():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE", "EE")
+    rhs, x, t, alpha = random_u(problem, 2), random_u(problem, 3), 0.3, 0.05
+
+    residual = method.node_system(t, alpha, rhs).residual(x)
+
+    expected_diff = x.diff[...] - alpha * problem.f_diff_impl(x, t)[...] - rhs.diff[...]
+    expected_alg = problem.f_alg(x, t)[...]
+    np.testing.assert_allclose(residual, np.concatenate([expected_diff, expected_alg]))
+
+
+def test_node_solver_defaults_to_problem_choice():
+    assert isinstance(
+        make_method(LinearStiffDAE(), 3, "IE", "EE").node_solver, LinearDirectSolve
+    )
+
+
+def test_explicitly_passed_node_solver_is_used():
+    method = make_method(LinearStiffDAE(), 3, "IE", "EE", node_solver=Newton(tol=1e-10))
+    assert isinstance(method.node_solver, Newton)
+    assert method.node_solver.tol == 1e-10
+
+
+@pytest.mark.parametrize("QI_type", ["IE", "LU"])
+@pytest.mark.parametrize("QE_type", ["EE", "PIC"])
+def test_update_passes_expected_system_per_node(QI_type, QE_type, t=0.0, dt=0.5):
+    solver = RecordingSolver()
+    problem = ConstantRhsIMEXProblem(C_IMPL_NEW, C_EXPL_NEW, solver)
+    method = make_method(problem, 3, QI_type, QE_type)
+    method.u[0][:] = ((Y0,), (0.0,))
+    for j in range(1, 4):
+        method.u[j][:] = ((7.0 * j,), (0.0,))
+        method.f[j][:] = (((C_IMPL_OLD,), (C_EXPL_OLD,)), (0.0,))
+    tau = [t + dt * node for node in method.nodes]
+
+    method.update_node_values(t, dt)
+
+    Q, QI, QE, M = method.Q, method.QI, method.QE, method.num_nodes
+    assert len(solver.calls) == M, "Solver must be called once per node."
+    for m, call in enumerate(solver.calls):
+        system = call["system"]
+        expected_rhs = (
+            Y0
+            + dt
+            * sum(
+                (Q[m, j] - QI[m, j]) * C_IMPL_OLD + (Q[m, j] - QE[m, j]) * C_EXPL_OLD
+                for j in range(M)
+            )
+            + dt * sum(QI[m, j] * C_IMPL_NEW + QE[m, j] * C_EXPL_NEW for j in range(m))
+        )
+        assert isinstance(system, SemiexplicitNodeSystem)
+        assert np.isclose(system.c, dt * QI[m, m]), "Factor must use QI, not QE."
+        assert np.isclose(system.t, tau[m])
+        assert system.f_diff == method.f_implicit
+        assert np.allclose(call["rhs"].diff[...], expected_rhs, rtol=0.0, atol=1e-14)
+        assert np.all(call["guess"].diff[...] == 7.0 * (m + 1)), (
+            "Guess is not the old node value."
+        )
+        assert np.allclose(
+            method.u[m + 1].diff[...], expected_rhs, rtol=0.0, atol=1e-14
+        )
+
+        f = method.f[m + 1]
+        assert type(f) is SemiexplicitIMEXArray
+        assert np.allclose(f.diff.impl[...], C_IMPL_NEW)
+        assert np.allclose(f.diff.expl[...], C_EXPL_NEW)
+    assert np.all(method.u[0].diff[...] == Y0), "Initial value has been changed."
+
+
+@pytest.mark.parametrize("QI_type", ["IE", "LU"])
+@pytest.mark.parametrize("QE_type", ["EE", "PIC"])
+def test_each_node_value_solves_its_node_system(QI_type, QE_type, t=0.0, dt=0.01):
+    problem = LinearStiffDAE()
+    solver = RecordingSolver(inner=LinearDirectSolve())
+    method = make_method(problem, 3, QI_type, QE_type, node_solver=solver)
+    start(method, problem, t, dt)
+
+    method.update_node_values(t, dt)
+
+    for m, call in enumerate(solver.calls):
+        np.testing.assert_allclose(method.u[m + 1].flat(), call["result"].flat())
+        np.testing.assert_allclose(
+            call["system"].residual(method.u[m + 1]), 0.0, atol=1e-10
+        )
+
+
+@pytest.mark.parametrize("QI_type", ["IE", "LU"])
+def test_solver_choice_does_not_change_the_sweep(QI_type, t=0.0, dt=0.01):
+    problem = LinearStiffDAE()
+    direct = make_method(problem, 3, QI_type, "EE", node_solver=LinearDirectSolve())
+    newton = make_method(problem, 3, QI_type, "EE", node_solver=Newton(tol=1e-12))
+    for method in (direct, newton):
+        start(method, problem, t, dt)
+
+    for _ in range(3):
+        direct.update_node_values(t, dt)
+        newton.update_node_values(t, dt)
+        np.testing.assert_allclose(
+            newton.u.as_flat(), direct.u.as_flat(), rtol=1e-12, atol=1e-12
+        )

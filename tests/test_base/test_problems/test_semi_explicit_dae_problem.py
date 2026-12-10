@@ -196,13 +196,17 @@ def test_raises_not_implemented_error_if_methods_not_implemented(nvars=(1,)):
     u0 = problem.dtype_u(problem.init)
     u0[:] = (1.5, 2.0)
 
-    rhs = problem.dtype_u(problem.init)
-    rhs[:] = (0.25, 0.2)
+    with pytest.raises(
+        NotImplementedError,
+        match=r"Subclasses must implement jac_f_diff\(u, t\)\.",
+    ):
+        problem.jac_f_diff(u0, 0.0)
 
     with pytest.raises(
-        NotImplementedError, match=r"Subclasses must implement solve_system\(\)."
+        NotImplementedError,
+        match=r"Subclasses must implement jac_f_alg\(u, t\)\.",
     ):
-        problem.solve_system(1.0, u0, 0.5, rhs)
+        problem.jac_f_alg(u0, 0.0)
 
     with pytest.raises(
         NotImplementedError,

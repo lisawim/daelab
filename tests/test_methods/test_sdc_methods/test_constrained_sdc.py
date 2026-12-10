@@ -4,9 +4,18 @@ import pytest
 from daelab.impl.base.datatypes.node_list import NodeList
 from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
 from daelab.impl.base.methods.sdc import SDCMethod
+from daelab.impl.base.node_solvers.node_solvers import (
+    LinearDirectSolve,
+    Newton,
+    NodeSolver,
+)
+from daelab.impl.base.nodesystems.semiexplicit_node_system import (
+    SemiexplicitNodeSystem,
+)
 from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
 from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
 from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
+from daelab.impl.problems.linear_stiff_dae import LinearStiffDAE
 
 from qmat import QDELTA_GENERATORS
 
@@ -19,32 +28,67 @@ class DummyQDeltaGenerator:
         return np.array([[0.0, 1.0, 2.0], [0.0, 0.0, 4.0], [0.0, 0.0, 0.0]])
 
 
+class RecordingSolver(NodeSolver):
+    """
+    Records every node system it gets. Delegates to ``inner`` if given,
+    otherwise returns x with x.diff = rhs.diff and x.alg = 0 (stub).
+    """
+
+    def __init__(self, inner=None):
+        self.inner = inner
+        self.calls = []
+
+    def solve(self, system, x0):
+        guess = x0.copy()
+        if self.inner is not None:
+            x = self.inner.solve(system, x0)
+        else:
+            x = x0.copy()
+            x.diff[...] = system.rhs.diff[...]
+            x.alg[...] = 0.0
+        self.calls.append(
+            {
+                "system": system,
+                "rhs": system.rhs.copy(),
+                "guess": guess,
+                "result": x.copy(),
+            }
+        )
+        return x
+
+
 class ConstantRhsProblem:
-    """
-    Stub: f is constant, solve_system returns rhs and records its arguments.
-    """
+    """Stub: f_diff is constant, g = 0, node solver is chosen by the test."""
 
     dtype_u = dtype_f = SemiexplicitArray
 
-    def __init__(self, c_new):
+    def __init__(self, c, solver):
         self.nvars_diff, self.nvars_alg = (1,), (1,)
         self.init = (self.nvars_diff, self.nvars_alg, float)
-        self.c_new = c_new
-        self.calls = []
+        self.c = c
+        self.solver = solver
 
     def f(self, u, t):
         r = self.dtype_f(self.init)
-        r[:] = ((self.c_new,), (0.0,))
+        r[:] = ((self.c,), (0.0,))
         return r
 
-    def solve_system(self, factor, u0, t, rhs):
-        self.calls.append((factor, t, u0.diff.values.copy(), rhs.diff.values.copy()))
-        return rhs.copy()
+    def f_diff(self, u, t):
+        return self.f(u, t).diff
+
+    def jac_f_diff(self, u, t):
+        raise NotImplementedError
+
+    def f_alg(self, u, t):
+        return self.f(u, t).alg
+
+    def default_node_solver(self):
+        return self.solver
 
 
-def make_method(problem, num_nodes, QD_type):
+def make_method(problem, num_nodes, QD_type, **kwargs):
     sdc_c = ConstrainedSDC(
-        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type=QD_type
+        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type=QD_type, **kwargs
     )
 
     sdc_c.setup(problem=problem)
@@ -52,10 +96,27 @@ def make_method(problem, num_nodes, QD_type):
     return sdc_c
 
 
+def snapshot(node_list):
+    """Independent copy of all node values (flat() may return a view)."""
+    return [node.flat().copy() for node in node_list]
+
+
 def assert_unchanged(node_list, snap):
-    for node, (diff, alg) in zip(node_list, snap, strict=False):
-        assert np.array_equal(node.diff.values, diff)
-        assert np.array_equal(node.alg.values, alg)
+    for node, values in zip(node_list, snap, strict=True):
+        assert np.array_equal(node.flat(), values)
+
+
+def random_u(problem, seed):
+    rng = np.random.default_rng(seed)
+    u = problem.dtype_u(problem.init)
+    u.diff[...] = rng.standard_normal(problem.nvars_diff)
+    u.alg[...] = rng.standard_normal(problem.nvars_alg)
+    return u
+
+
+def start(method, problem, t, dt):
+    method.u[0] = problem.u_exact(t)
+    method.init_node_values(t, dt)
 
 
 def test_init_passes_parameters_to_method():
@@ -119,7 +180,7 @@ def test_compute_defect_equals_dt_times_Q_minus_QD_applied_to_f(
     sdc_c.u[0] = u0.copy()
     sdc_c.init_node_values(t, dt)
 
-    u_before, f_before = sdc_c.u, sdc_c.f
+    u_before, f_before = snapshot(sdc_c.u), snapshot(sdc_c.f)
     F = np.stack([sdc_c.f[j + 1].diff.values for j in range(num_nodes)])
 
     defect = sdc_c.compute_defect(dt)
@@ -134,50 +195,6 @@ def test_compute_defect_equals_dt_times_Q_minus_QD_applied_to_f(
 
     assert_unchanged(sdc_c.u, u_before)
     assert_unchanged(sdc_c.f, f_before)
-
-
-def prepare_stub_run(QI_type, c_old=3.0, c_new=5.0, y0=2.0):
-    problem = ConstantRhsProblem(c_new)
-    sdc_c = make_method(problem, 3, QI_type)
-    sdc_c.u[0][:] = ((y0,), (0.0,))
-
-    for j in range(1, 4):
-        sdc_c.u[j][:] = ((7.0 * j,), (0.0,))
-        sdc_c.f[j][:] = ((c_old,), (0.0,))
-
-    return problem, sdc_c
-
-
-def expected_rhs(sdc_c, m, dt, y0=2.0, c_old=3.0, c_new=5.0):
-    """
-    u0 + dt * ((Q - QD) f_old + QD[:m] f_new) for constant f, using row sums
-    only.
-    """
-    Q, QD = sdc_c.Q, sdc_c.QD
-    return y0 + dt * ((Q[m].sum() - QD[m].sum()) * c_old + QD[m, :m].sum() * c_new)
-
-
-def test_update_node_values_solves_each_node_with_expected_arguments(t=0.0, dt=0.5):
-    problem, sdc_c = prepare_stub_run("IE")
-    tau = [t + dt * node for node in sdc_c.nodes]
-
-    sdc_c.update_node_values(t, dt)
-
-    assert len(problem.calls) == sdc_c.num_nodes
-    for m, (factor, time, guess, rhs) in enumerate(problem.calls):
-        assert np.isclose(factor, dt * sdc_c.QD[m, m])
-        assert np.isclose(time, tau[m])
-        assert np.all(guess == 7.0 * (m + 1)), (
-            "Initial guess is not the old value at the node."
-        )
-        assert np.allclose(rhs, expected_rhs(sdc_c, m, dt), rtol=0.0, atol=1e-14)
-        assert np.allclose(
-            sdc_c.u[m + 1].diff, expected_rhs(sdc_c, m, dt), rtol=0.0, atol=1e-14
-        )
-        assert np.allclose(sdc_c.f[m + 1].diff, 5.0), (
-            "f is not evaluated at the updated value."
-        )
-    assert np.all(sdc_c.u[0].diff.values == 2.0), "Initial value has been changed."
 
 
 @pytest.mark.parametrize("num_nodes", [3, 4, 5])
@@ -247,11 +264,10 @@ def test_update_node_values_decreases_residual_down_to_collocation_solution(
     assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:], strict=False))
     assert res[-1] < 1e-13
 
-    u_converged = sdc_c.u
+    u_converged = snapshot(sdc_c.u)
     sdc_c.update_node_values(t, dt)
-    for node, (diff, alg) in zip(sdc_c.u, u_converged, strict=False):
-        assert np.allclose(node.diff, diff, rtol=0.0, atol=1e-14)
-        assert np.allclose(node.alg, alg, rtol=0.0, atol=1e-14)
+    for node, values in zip(sdc_c.u, u_converged, strict=False):
+        assert np.allclose(node.flat(), values, rtol=0.0, atol=1e-14)
 
 
 def test_compute_residual_is_max_norm_over_nodes_and_components(t=0.0, dt=0.5):
@@ -290,3 +306,131 @@ def test_compute_residual_is_max_norm_over_nodes_and_components(t=0.0, dt=0.5):
     assert np.isclose(residual, expected_residual, rtol=0.0, atol=1e-14)
     for m in range(sdc_c.num_nodes):
         assert np.isclose(expected_res[m].alg, 0.0, rtol=0.0, atol=1e-14)
+
+
+def test_f_implicit_is_full_differential_rhs():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+    u, t = random_u(problem, 0), 0.3
+
+    np.testing.assert_allclose(method.f_implicit(u, t)[...], problem.f_diff(u, t)[...])
+    for block, ref in zip(
+        method.jac_f_implicit(u, t), problem.jac_f_diff(u, t), strict=True
+    ):
+        np.testing.assert_allclose(block, ref)
+
+
+def test_node_system_has_expected_parameters():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+    rhs, t, alpha = random_u(problem, 1), 0.3, 0.05
+
+    system = method.node_system(t, alpha, rhs)
+
+    assert isinstance(system, SemiexplicitNodeSystem)
+    assert system.problem is problem
+    assert system.t == t
+    assert system.c == alpha
+    assert system.rhs is rhs
+    assert system.f_diff == method.f_implicit
+    assert system.jac_f_diff == method.jac_f_implicit
+    assert system.base is None
+    assert system.s_diff == system.s_alg == 1.0
+
+
+def test_node_system_residual_is_constrained_sdc_equation():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+    rhs, x, t, alpha = random_u(problem, 2), random_u(problem, 3), 0.3, 0.05
+
+    residual = method.node_system(t, alpha, rhs).residual(x)
+
+    expected_diff = x.diff[...] - alpha * problem.f_diff(x, t)[...] - rhs.diff[...]
+    expected_alg = problem.f_alg(x, t)[...]
+    np.testing.assert_allclose(residual, np.concatenate([expected_diff, expected_alg]))
+
+
+def test_node_solver_defaults_to_problem_choice():
+    assert isinstance(
+        make_method(LinearStiffDAE(), 3, "IE").node_solver, LinearDirectSolve
+    )
+
+
+def test_explicitly_passed_node_solver_is_used():
+    method = make_method(LinearStiffDAE(), 3, "IE", node_solver=Newton(tol=1e-10))
+    assert isinstance(method.node_solver, Newton)
+    assert method.node_solver.tol == 1e-10
+
+
+Y0, F_OLD, F_NEW = 2.0, 3.0, 5.0
+
+
+@pytest.mark.parametrize("QD_type", ["IE", "LU"])
+def test_update_passes_expected_system_per_node(QD_type, t=0.0, dt=0.5):
+    solver = RecordingSolver()
+    problem = ConstantRhsProblem(F_NEW, solver)
+    method = make_method(problem, 3, QD_type)
+    method.u[0][:] = ((Y0,), (0.0,))
+    for j in range(1, 4):
+        method.u[j][:] = ((7.0 * j,), (0.0,))
+        method.f[j][:] = ((F_OLD,), (0.0,))
+    tau = [t + dt * node for node in method.nodes]
+
+    method.update_node_values(t, dt)
+
+    Q, QD, M = method.Q, method.QD, method.num_nodes
+    assert len(solver.calls) == M, "Solver must be called once per node."
+    for m, call in enumerate(solver.calls):
+        system = call["system"]
+        expected_rhs = (
+            Y0
+            + dt * sum((Q[m, j] - QD[m, j]) * F_OLD for j in range(M))
+            + dt * sum(QD[m, j] * F_NEW for j in range(m))
+        )
+        assert isinstance(system, SemiexplicitNodeSystem)
+        assert np.isclose(system.c, dt * QD[m, m])
+        assert np.isclose(system.t, tau[m])
+        assert system.f_diff == method.f_implicit
+        assert np.allclose(call["rhs"].diff[...], expected_rhs, rtol=0.0, atol=1e-14)
+        assert np.all(call["guess"].diff[...] == 7.0 * (m + 1)), (
+            "Guess is not the old node value."
+        )
+        assert np.allclose(
+            method.u[m + 1].diff[...], expected_rhs, rtol=0.0, atol=1e-14
+        )
+        assert np.allclose(method.f[m + 1].diff[...], F_NEW), (
+            "f not evaluated at new value."
+        )
+    assert np.all(method.u[0].diff[...] == Y0), "Initial value has been changed."
+
+
+@pytest.mark.parametrize("QD_type", ["IE", "LU"])
+def test_each_node_value_solves_its_node_system(QD_type, t=0.0, dt=0.01):
+    problem = LinearStiffDAE()
+    solver = RecordingSolver(inner=LinearDirectSolve())
+    method = make_method(problem, 3, QD_type, node_solver=solver)
+    start(method, problem, t, dt)
+
+    method.update_node_values(t, dt)
+
+    for m, call in enumerate(solver.calls):
+        np.testing.assert_allclose(method.u[m + 1].flat(), call["result"].flat())
+        np.testing.assert_allclose(
+            call["system"].residual(method.u[m + 1]), 0.0, atol=1e-10
+        )
+
+
+@pytest.mark.parametrize("QD_type", ["IE", "LU"])
+def test_solver_choice_does_not_change_the_sweep(QD_type, t=0.0, dt=0.01):
+    problem = LinearStiffDAE()
+    direct = make_method(problem, 3, QD_type, node_solver=LinearDirectSolve())
+    newton = make_method(problem, 3, QD_type, node_solver=Newton(tol=1e-12))
+    for method in (direct, newton):
+        start(method, problem, t, dt)
+
+    for _ in range(3):
+        direct.update_node_values(t, dt)
+        newton.update_node_values(t, dt)
+        np.testing.assert_allclose(
+            newton.u.as_flat(), direct.u.as_flat(), rtol=1e-12, atol=1e-12
+        )

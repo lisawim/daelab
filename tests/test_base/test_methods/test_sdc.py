@@ -15,6 +15,10 @@ class MockMethod:
         self.right_is_node = True
 
 
+def make_method(num_nodes=3):
+    return SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT")
+
+
 def test_attributes_are_initialized_correctly():
     num_nodes = 3
     quad_type = "RADAU-RIGHT"
@@ -43,7 +47,7 @@ def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
     problem = LinearAscherPetzoldDAE()
 
     num_nodes = 3
-    sdc = SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT")
+    sdc = make_method(num_nodes)
 
     sdc.setup(problem=problem)
 
@@ -60,12 +64,12 @@ def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
 def test_should_raise_value_error_if_num_nodes_is_less_than_two():
     err_msg_match = "num_nodes must be greater than or equal to two!"
     with pytest.raises(ValueError, match=err_msg_match):
-        SDCMethod(num_nodes=1, quad_type="RADAU-RIGHT")
+        make_method(1)
 
 
 def test_generate_coefficients_should_return_arrays_of_size_num_nodes():
     num_nodes = 2
-    sdc = SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT")
+    sdc = make_method(num_nodes)
     nodes, weights, Q, coll = sdc._generate_coefficients()
 
     assert isinstance(nodes, np.ndarray)
@@ -81,7 +85,7 @@ def test_generate_coefficients_should_return_arrays_of_size_num_nodes():
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
 def test_method_initializes_first_node_with_initial_condition(t):
     problem = LinearAscherPetzoldDAE()
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = make_method()
 
     sdc.setup(problem=problem)
 
@@ -95,7 +99,7 @@ def test_method_initializes_first_node_with_initial_condition(t):
 @pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
 def test_init_node_values_spreads_initial_condition_to_all_entries_in_node_lists(t):
     problem = LinearAscherPetzoldDAE()
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = make_method()
 
     sdc.setup(problem=problem)
 
@@ -119,14 +123,14 @@ def test_init_node_values_spreads_initial_condition_to_all_entries_in_node_lists
 
 
 def test_compute_defect_should_raise_not_implemented_error():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = make_method()
     err_msg_match = r"Subclasses must implement compute_defect\(\)."
     with pytest.raises(NotImplementedError, match=err_msg_match):
         sdc.compute_defect()
 
 
 def test_update_node_values_should_raise_not_implemented_error():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = make_method()
     err_msg_match = r"Subclasses must implement update_node_values\(\)."
     with pytest.raises(NotImplementedError, match=err_msg_match):
         sdc.update_node_values()
@@ -134,7 +138,7 @@ def test_update_node_values_should_raise_not_implemented_error():
 
 def test_step_update_returns_a_copy_of_value_at_last_node():
     problem = LinearAscherPetzoldDAE()
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = make_method()
 
     assert sdc.right_is_node
 
@@ -164,7 +168,7 @@ def test_step_update_returns_a_copy_of_value_at_last_node():
 
 def test_step_update_raises_value_error_if_quad_type_is_not_radau_right(monkeypatch):
     problem = LinearAscherPetzoldDAE()
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = make_method()
 
     assert sdc.right_is_node
 
@@ -177,7 +181,7 @@ def test_step_update_raises_value_error_if_quad_type_is_not_radau_right(monkeypa
 
 
 def test_dtype_f_is_semiexplicit_type_of_problem():
-    method = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = make_method()
     prob = LinearAscherPetzoldDAE()
 
     sdc = method.bind(problem=prob)
@@ -186,7 +190,7 @@ def test_dtype_f_is_semiexplicit_type_of_problem():
 
 
 def test_eval_f_returns_rhs():
-    method = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = make_method()
     prob = LinearAscherPetzoldDAE()
 
     sdc = method.bind(problem=prob)
@@ -201,7 +205,7 @@ def test_eval_f_returns_rhs():
 
 
 def test_init_node_values_stores_rhs():
-    method = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = make_method()
     prob = LinearAscherPetzoldDAE()
 
     sdc = method.bind(problem=prob)
@@ -213,3 +217,39 @@ def test_init_node_values_stores_rhs():
     sdc.init_node_values(t, dt)
 
     assert all(type(f) is prob.dtype_f for f in sdc.f)
+
+
+def test_problem_access_before_setup_raises_runtime_error():
+    method = make_method()
+
+    with pytest.raises(RuntimeError, match="has no problem yet"):
+        _ = method.problem
+
+
+def test_error_message_names_class_and_remedy():
+    method = make_method()
+
+    with pytest.raises(RuntimeError) as excinfo:
+        _ = method.problem
+
+    msg = str(excinfo.value)
+    assert "SDCMethod" in msg
+    assert "setup(problem)" in msg and "bind(problem)" in msg
+
+
+def test_node_solver_access_before_setup_raises_runtime_error():
+    """The default node solver needs the problem, too."""
+    method = make_method()
+
+    with pytest.raises(RuntimeError, match="has no problem yet"):
+        method.node_solver()
+
+
+def test_problem_is_available_after_setup():
+    from daelab.impl.problems.linear_stiff_dae import LinearStiffDAE
+
+    problem = LinearStiffDAE()
+    method = make_method()
+    method.setup(problem)
+
+    assert method.problem is problem

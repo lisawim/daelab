@@ -6,6 +6,7 @@ from daelab.impl.base.datatypes.semiexplicit import (
     SemiexplicitIMEXArray,
 )
 from daelab.impl.base.problems.dae_problem import DAEProblem
+from daelab.impl.base.node_solvers.node_solvers import Newton
 from daelab.impl.base.statistics.statistic import statistic
 
 
@@ -94,12 +95,22 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
     nvars_alg : tuple of integers
         Number of unknown algebraic variables and spatial dimensions.
     is_semiexplicit_dae : bool
-       Indicates whether the problem is of semi-explicit form. Set to `True`.
+        Indicates whether the problem is of semi-explicit form. Set to `True`.
+    supports_imex : bool
+        Indicates whether the problem provides ``f_diff_impl`` and
+        ``f_diff_expl``. `False` by default.
 
     Notes
     -----
     The corresponding methods for the right-hand sides :math:`f` and :math:`g`
-    are ``f_diff`` and ``f_alg``.
+    are ``f_diff`` and ``f_alg``. Optionally, a problem provides
+
+    - an IMEX splitting ``f_diff_impl`` and ``f_diff_expl``,
+    - Jacobian blocks ``jac_f_diff``, ``jac_f_diff_impl`` and ``jac_f_alg``,
+    - a ``default_node_solver`` that fits its structure.
+
+    The implicit systems at the nodes are built by the methods and solved by
+    a node solver; problems do not implement them by hand.
 
     Raises
     ------
@@ -165,6 +176,9 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
     def dtype_alg(self):
         return self.dtype_u.dtype_alg
 
+    def default_node_solver(self):
+        return Newton()
+
     @abstractmethod
     def f_diff(self, u, t):
         """
@@ -215,6 +229,12 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
         """
         raise NotImplementedError("Subclasses must implement f_alg(u, t).")
 
+    def jac_f_diff(self, u, t):
+        raise NotImplementedError("Subclasses must implement jac_f_diff(u, t).")
+
+    def jac_f_alg(self, u, t):
+        raise NotImplementedError("Subclasses must implement jac_f_alg(u, t).")
+
     def f(self, u, t):
         """
         Evaluate the complete right-hand side of the problem, i.e., `f(u, t)`
@@ -236,33 +256,6 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
         f = self.dtype_f(self.init)
         f[:] = (self.f_diff(u, t), self.f_alg(u, t))
         return f
-
-    def solve_system(self, factor, u0, t, rhs):
-        """
-        Solves the implicit system.
-
-        Parameters
-        ----------
-        factor : float
-            Local stepsize or any other factor required for quadrature.
-        u0 : SemiexplicitArray
-            Initial guess for `u`.
-        t : float
-            Current time.
-        rhs : SemiexplicitArray
-            Right-hand side for the implicit system.
-
-        Returns
-        -------
-        SemiexplicitArray
-            Solution `u` of the system.
-
-        Raises
-        ------
-        NotImplementedError
-            If the subclasses did not implemented the method.
-        """
-        raise NotImplementedError("Subclasses must implement solve_system().")
 
     def u_exact(self, t):
         """
@@ -389,3 +382,14 @@ class IMEXSplitting(ABC):
         f = self.dtype_f_imex(self.init)
         f[:] = ((self.f_diff_impl(u, t), self.f_diff_expl(u, t)), self.f_alg(u, t))
         return f
+
+    def jac_f_diff_impl(self, u, t):
+        raise NotImplementedError("Subclasses must implement jac_f_diff_impl(u, t).")
+
+    def jac_f_diff_expl(self, u, t):
+        raise NotImplementedError("Subclasses must implement jac_f_diff_expl(u, t).")
+
+    def jac_f_diff(self, u, t):
+        fy_i, fz_i = self.jac_f_diff_impl(u, t)
+        fy_e, fz_e = self.jac_f_diff_expl(u, t)
+        return fy_i + fy_e, fz_i + fz_e
