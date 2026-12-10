@@ -55,6 +55,19 @@ def _system(problem, case, alpha=ALPHA, seed=0):
     raise ValueError(case)
 
 
+def _affine_system(problem, base=None, s_diff=1.0, s_alg=1.0):
+    """System with a freely chosen affine map, for testing ``state``."""
+    return SemiexplicitNodeSystem(
+        problem,
+        T,
+        problem.f_diff,
+        problem.jac_f_diff,
+        base=base,
+        s_diff=s_diff,
+        s_alg=s_alg,
+    )
+
+
 CASES = ["constrained", "imex", "si", "fi"]
 
 
@@ -80,12 +93,52 @@ def test_state_is_affine_map_of_unknowns(problem, case):
     np.testing.assert_allclose(u.alg[...], b_z + s_a * x.alg[...], rtol=0.0, atol=1e-14)
 
 
-@pytest.mark.parametrize("case", ["si", "fi"])
+def test_state_scales_unknowns_without_base(problem):
+    """base is None, but the scaling is not the identity."""
+    x = _make(problem, [1.0, 2.0, 3.0], 4.0)
+    system = _affine_system(problem, s_diff=2.0, s_alg=3.0)
+
+    u = system.state(x)
+
+    assert u is not x
+    np.testing.assert_allclose(u.diff[...], [2.0, 4.0, 6.0])
+    np.testing.assert_allclose(u.alg[...], [12.0])
+
+
+def test_state_adds_base_after_scaling(problem):
+    x = _make(problem, [1.0, 2.0, 3.0], 4.0)
+    base = _make(problem, [10.0, 20.0, 30.0], 40.0)
+    system = _affine_system(problem, base=base, s_diff=2.0, s_alg=3.0)
+
+    u = system.state(x)
+
+    np.testing.assert_allclose(u.diff[...], [12.0, 24.0, 36.0])
+    np.testing.assert_allclose(u.alg[...], [52.0])
+
+
+def test_state_with_base_and_unit_scaling_is_shifted(problem):
+    """base given, s_diff = s_alg = 1: not the identity shortcut."""
+    x = _make(problem, [1.0, 2.0, 3.0], 4.0)
+    base = _make(problem, [10.0, 20.0, 30.0], 40.0)
+    system = _affine_system(problem, base=base)
+
+    u = system.state(x)
+
+    assert u is not x
+    np.testing.assert_allclose(u.diff[...], [11.0, 22.0, 33.0])
+    np.testing.assert_allclose(u.alg[...], [44.0])
+
+
+@pytest.mark.parametrize("case", ["si", "fi", "scaled_without_base"])
 def test_state_does_not_modify_unknowns(problem, case):
+    if case == "scaled_without_base":
+        system = _affine_system(problem, s_diff=2.0)
+    else:
+        system = _system(problem, case)
     x = _random(problem, 1)
     before = x.flat().copy()
 
-    _system(problem, case).state(x)
+    system.state(x)
 
     np.testing.assert_array_equal(x.flat(), before)
 

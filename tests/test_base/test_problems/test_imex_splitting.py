@@ -90,6 +90,25 @@ def test_abstract_f_diff_impl_f_diff_expl_raises_not_implemented_error_when_call
         super(LinearStiffDAE, problem).f_diff_expl(None, 0.0)
 
 
+def test_raises_not_implemented_error_if_methods_not_implemented(nvars=(1,)):
+    problem = SplitProblem()
+
+    u0 = problem.dtype_u(problem.init)
+    u0[:] = (1.5, 2.0)
+
+    with pytest.raises(
+        NotImplementedError,
+        match=r"Subclasses must implement jac_f_diff_impl\(u, t\)\.",
+    ):
+        problem.jac_f_diff_impl(u0, 0.0)
+
+    with pytest.raises(
+        NotImplementedError,
+        match=r"Subclasses must implement jac_f_diff_expl\(u, t\)\.",
+    ):
+        problem.jac_f_diff_expl(u0, 0.0)
+
+
 def test_f_diff_is_sum_of_impl_and_expl():
     prob = SplitProblem()
 

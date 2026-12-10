@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from daelab.impl.base.datatypes.semiexplicit import SemiexplicitArray
 from daelab.impl.base.errors.errors import NewtonError
 from daelab.impl.base.nodesystems.semiexplicit_node_system import (
     SemiexplicitNodeSystem,
@@ -58,6 +59,22 @@ def _direct_solve_reference(problem, factor, t, rhs, implicit="full"):
         ]
         b = [rhs.diff[0], rhs.diff[1] + factor * 1e4 * et, rhs.diff[2], et]
     return np.linalg.solve(np.array(C), np.array(b))
+
+
+def make_x(y, z=0.0):
+    x = SemiexplicitArray(((1,), (1,), float))
+    x[:] = ((y,), (z,))
+    return x
+
+
+class SquareRootSystem:
+    """Node system with residual (y^2 - 2, z) and exact Jacobian."""
+
+    def residual(self, x):
+        return np.array([x.diff[0] ** 2 - 2.0, x.alg[0]])
+
+    def jacobian(self, x):
+        return np.array([[2.0 * x.diff[0], 0.0], [0.0, 1.0]])
 
 
 def test_add_flat_is_counterpart_of_flat(problem):
@@ -220,3 +237,37 @@ def test_newton_raises_with_stop_at_maxiter():
         Newton(maxiter=1, stop_at_maxiter=True).solve(
             _nonlinear_system(problem), problem.dtype_u(problem.init)
         )
+
+
+def test_newton_returns_last_iterate_if_not_converged():
+    x0 = make_x(1.0)
+    newton = Newton(tol=1e-12, maxiter=1, stop_at_maxiter=False)
+
+    x = newton.solve(SquareRootSystem(), x0)
+
+    # one Newton step from y = 1: y = 1 - (1 - 2) / 2 = 1.5
+    assert np.isclose(x.diff[0], 1.5)
+    assert np.isclose(x.alg[0], 0.0)
+    assert newton.niter == 1
+    assert x is not x0
+    assert x0.diff[0] == 1.0, "Initial guess has been modified."
+
+
+def test_newton_without_iterations_returns_copy_of_initial_guess():
+    x0 = make_x(1.0)
+    newton = Newton(maxiter=0)
+
+    x = newton.solve(SquareRootSystem(), x0)
+
+    assert x is not x0
+    np.testing.assert_array_equal(x.flat(), x0.flat())
+    assert newton.niter == 0
+
+
+def test_newton_converges_for_square_root_system():
+    newton = Newton(tol=1e-12)
+
+    x = newton.solve(SquareRootSystem(), make_x(1.0))
+
+    assert np.isclose(x.diff[0], np.sqrt(2.0), rtol=0.0, atol=1e-12)
+    assert 1 < newton.niter <= 6
