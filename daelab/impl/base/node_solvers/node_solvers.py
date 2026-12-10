@@ -243,14 +243,11 @@ class Newton(NodeSolver):
         """
 
         x = x0.copy()
-        for k in range(self.maxiter + 1):
+        for k in range(self.maxiter):
             r = system.residual(x)
             if np.max(np.abs(r)) < self.tol:
                 self.niter = k
                 return x
-
-            if k == self.maxiter:
-                break
 
             J = system.jacobian(x)
             if J is None:
@@ -258,6 +255,10 @@ class Newton(NodeSolver):
             add_flat(x, self.linear_solver(J, -r))
 
         self.niter = self.maxiter
+        r = system.residual(x)
+        if np.max(np.abs(r)) < self.tol:
+            return x
+
         msg = (
             f"Newton did not converge in {self.maxiter} iterations "
             f"(residual {np.max(np.abs(r)):.2e} > tol {self.tol:.2e})."

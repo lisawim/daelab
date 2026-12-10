@@ -271,3 +271,17 @@ def test_newton_converges_for_square_root_system():
 
     assert np.isclose(x.diff[0], np.sqrt(2.0), rtol=0.0, atol=1e-12)
     assert 1 < newton.niter <= 6
+
+
+def test_newton_converges_in_last_allowed_iteration(problem):
+    """Linear problem: the single allowed step is exact."""
+    rhs = _random(problem, 9)
+    system = SemiexplicitNodeSystem(
+        problem, 0.3, problem.f_diff, problem.jac_f_diff, rhs=rhs, c=0.05
+    )
+    newton = Newton(tol=1e-9, maxiter=1)
+
+    x = newton.solve(system, problem.dtype_u(problem.init))
+
+    assert newton.niter == 1
+    np.testing.assert_allclose(system.residual(x), 0.0, atol=1e-9)
