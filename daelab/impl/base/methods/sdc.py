@@ -30,6 +30,9 @@ class SDCMethod(Method):
         matrix leading to an SDC scheme.
     node_type : str
         Type of nodes. Default is ``"LEGENDRE".``
+    node_solver : NodeSolver or None, optional
+        Solver for the implicit systems at the nodes. If `None`, the
+        problem's ``default_node_solver()`` is used.
 
     Attributes
     ----------
@@ -48,6 +51,7 @@ class SDCMethod(Method):
         num_nodes: int,
         quad_type: str,
         node_type: str = "LEGENDRE",
+        node_solver=None,
     ):
         if num_nodes < 2:
             raise ValueError("num_nodes must be greater than or equal to two!")
@@ -65,11 +69,24 @@ class SDCMethod(Method):
 
         self.nodes, self.weights, self.Q, self.coll = self._generate_coefficients()
 
+        self.__problem = None
+        self._node_solver_arg = node_solver
+        self._node_solver = node_solver
+
         self.u = None
         self.f = None
 
     @property
     def dtype_f(self):
+        """
+        Provides access to the problem-dependend datatype.
+
+        Returns
+        -------
+        Array or PartitionedArray
+            The problem datatype.
+        """
+
         return self.problem.dtype_f
 
     @property
@@ -82,9 +99,48 @@ class SDCMethod(Method):
         DAEProblem
             The problem instance.
         """
+
+        if self.__problem is None:
+            raise RuntimeError(
+                f"{type(self).__name__} has no problem yet. "
+                "Call setup(problem) or bind(problem) first."
+            )
         return self.__problem
 
+    @property
+    def node_solver(self):
+        """
+        Solver for the implicit systems at the nodes.
+
+        Returns
+        -------
+        NodeSolver
+            The solver passed to the constructor or, if none was passed, the
+            problem's ``default_node_solver()`` (created on first access).
+        """
+
+        if self._node_solver is None:
+            self._node_solver = self.problem.default_node_solver()
+        return self._node_solver
+
     def eval_f(self, u, t):
+        """
+        Wrapper method to evaluate the differential equation `f(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variable.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated right-hand side of differential equation
+            at current time.
+        """
+
         return self.problem.f(u, t)
 
     def setup(self, problem: DAEProblem) -> None:
@@ -97,6 +153,7 @@ class SDCMethod(Method):
             The problem instance.
         """
         self.__problem = problem
+        self._node_solver = self._node_solver_arg
         self.setup_node_data()
 
     def setup_node_data(self):

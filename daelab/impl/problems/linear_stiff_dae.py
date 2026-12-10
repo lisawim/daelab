@@ -4,6 +4,7 @@ from daelab.impl.base.problems.semi_explicit_dae_problem import (
     IMEXSplitting,
     SemiexplicitDAEProblem,
 )
+from daelab.impl.base.node_solvers.node_solvers import LinearDirectSolve
 
 
 class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
@@ -30,8 +31,9 @@ class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
         (u_1(t), u_2(t), u_3(t), z(t)) = (\cos(t), e^t, \sin(t), -cos(t)),
 
     so initial conditions are obtained by evaluating the exact solution at
-    initial time. The linear system at each node is solved directly. The
-    problem is taken from [1]_.
+    initial time. Since the problem is linear, the system at each node is
+    solved directly (see ``default_node_solver``). The problem is taken
+    from [1]_.
 
     Parameters
     ----------
@@ -82,9 +84,6 @@ class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
         diff_index=1,
         t_span=(0.0, 1.0),
         name="Linear stiff DAE",
-        newton_tol=1e-13,
-        newton_maxiter=10,
-        stop_at_maxiter=False,
     ):
         """Initialization routine."""
         super().__init__(
@@ -96,9 +95,17 @@ class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
             name=name,
         )
 
-        self.newton_tol = newton_tol
-        self.newton_maxiter = newton_maxiter
-        self.stop_at_maxiter = stop_at_maxiter
+    def default_node_solver(self):
+        """
+        The problem is linear, so each node system is solved directly.
+
+        Returns
+        -------
+        LinearSolve
+            Direct solver using the explicit linear form of the node system.
+        """
+
+        return LinearDirectSolve()
 
     def f_diff_impl(self, u, t):
         """
@@ -166,86 +173,65 @@ class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
         g[:] = u.diff[0] + u.diff[1] + u.alg[0] - np.exp(t)
         return g
 
-    def solve_system(self, factor, u0, t, rhs):
+    def jac_f_diff_impl(self, u, t):
         """
-        Solves the linear implicit system by a direct solve. It solves
-        ``u.diff - factor * f_diff(u, t) = rhs.diff`` together with
-        ``f_alg(u, t) = 0``.
+        Jacobian blocks ``(df_impl/dy, df_impl/dz)`` of the implicit part.
 
         Parameters
         ----------
-        factor : float
-            Local stepsize or any other factor required for quadrature.
-        u0 : SemiexplicitArray
-            Initial guess for `u`.
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
         t : float
-            Current time.
-        rhs : SemiexplicitArray
-            Right-hand side for the implicit system.
+            Current time of numerical solution.
 
         Returns
         -------
-        SemiexplicitArray
-            Solution `u` of the system.
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(3, 3)`` and ``(3, 1)``.
         """
 
-        et = np.exp(t)
-        C = np.array(
-            [
-                [1.0 - factor, 0.0, factor, -factor],
-                [0.0, 1.0 + factor * 1e4, 0.0, 0.0],
-                [-factor, 0.0, 1.0, 0.0],
-                [1.0, 1.0, 0.0, 1.0],
-            ]
-        )
-        b = np.array(
-            [rhs.diff[0], rhs.diff[1] + factor * (1.0 + 1e4) * et, rhs.diff[2], et]
-        )
-        u = np.linalg.solve(C, b)
-        solution = self.dtype_u(self.init)
-        solution.diff[:] = u[:3]
-        solution.alg[:] = u[3:]
-        return solution
+        fy = np.zeros((3, 3))
+        fy[1, 1] = -1e4
+        return fy, np.zeros((3, 1))
 
-    def solve_system_imex(self, factor, u0, t, rhs):
+    def jac_f_diff_expl(self, u, t):
         """
-        Solves the linear implicit system by a direct solve. It solves
-        ``u.diff - factor * f_diff_impl(u, t) = rhs.diff`` together with
-        ``f_alg(u, t) = 0``, where the explicit part
-        ``factor * f_diff_expl(u, t)`` is contained in ``rhs.diff``.
+        Jacobian blocks ``(df_expl/dy, df_expl/dz)`` of the explicit part.
 
         Parameters
         ----------
-        factor : float
-            Local stepsize or any other factor required for quadrature.
-        u0 : SemiexplicitArray
-            Initial guess for `u`.
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
         t : float
-            Current time.
-        rhs : SemiexplicitArray
-            Right-hand side for the implicit system.
+            Current time of numerical solution.
 
         Returns
         -------
-        SemiexplicitArray
-            Solution `u` of the system.
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(3, 3)`` and ``(3, 1)``.
         """
 
-        et = np.exp(t)
-        C = np.array(
-            [
-                [1.0, 0.0, 0.0, 0.0],
-                [0.0, 1.0 + factor * 1e4, 0.0, 0.0],
-                [0.0, 0.0, 1.0, 0.0],
-                [1.0, 1.0, 0.0, 1.0],
-            ]
-        )
-        b = np.array([rhs.diff[0], rhs.diff[1] + factor * 1e4 * et, rhs.diff[2], et])
-        u = np.linalg.solve(C, b)
-        solution = self.dtype_u(self.init)
-        solution.diff[:] = u[:3]
-        solution.alg[:] = u[3:]
-        return solution
+        fy = np.array([[1.0, 0.0, -1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+        return fy, np.array([[1.0], [0.0], [0.0]])
+
+    def jac_f_alg(self, u, t):
+        """
+        Jacobian blocks ``(dg/dy, dg/dz)`` of the algebraic equation.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(1, 3)`` and ``(1, 1)``.
+        """
+
+        return np.array([[1.0, 1.0, 0.0]]), np.array([[1.0]])
 
     def u_exact(self, t):
         """
