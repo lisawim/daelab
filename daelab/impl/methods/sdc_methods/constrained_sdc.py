@@ -57,9 +57,7 @@ class ConstrainedSDC(SDCMethod):
         integral = NodeList(prob.dtype_u, prob.init, self.num_nodes - 1)
         for m in range(self.num_nodes):
             for j in range(self.num_nodes):
-                integral[m].diff[:] += (
-                    dt * self.Q[m, j] * self.f[j + 1].diff[:]
-                )
+                integral[m].diff[:] += dt * self.Q[m, j] * self.f[j + 1].diff[:]
 
         return integral
 
@@ -110,9 +108,7 @@ class ConstrainedSDC(SDCMethod):
         for m in range(self.num_nodes):
             defect[m].diff[:] += integral[m].diff[:]
             for j in range(self.num_nodes):
-                defect[m].diff[:] -= (
-                    dt * self.QD[m, j] * self.f[j + 1].diff[:]
-                )
+                defect[m].diff[:] -= dt * self.QD[m, j] * self.f[j + 1].diff[:]
 
         return defect
 
