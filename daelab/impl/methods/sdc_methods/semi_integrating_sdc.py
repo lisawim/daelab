@@ -100,17 +100,17 @@ class SemiIntegratingSDC(ConstrainedSDC):
                 y_base.diff[:] += dt * self.QD[m, j] * self.f[j + 1].diff[:]
 
             u0 = prob.dtype_u(prob.init)
-            u0[:] = (self.f[m].diff[:], self.u[m].alg[:])
+            u0[:] = (self.f[m + 1].diff[:], self.u[m + 1].alg[:])
 
             system = self.node_system(tau[m], dt * self.QD[m, m], y_base)
             u_new = self.node_solver.solve(system, u0)
 
             # Update of Y' and z
-            self.f[m].diff[:] = u_new.diff.copy()
-            self.u[m].alg[:] = u_new.alg.copy()
+            self.f[m + 1].diff[:] = u_new.diff.copy()
+            self.u[m + 1].alg[:] = u_new.alg.copy()
 
         # Update solution approximation
-        integral = self.compute_integrate(dt)
+        integral = self.compute_integral(dt)
         for m in range(self.num_nodes):
             self.u[m + 1].diff[:] = self.u[0].diff[:] + integral[m].diff[:]
 
