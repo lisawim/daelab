@@ -47,6 +47,15 @@ def test_raises_not_implemented_error_during_instatiation_without_F(nvars=(1,)):
         super(DummyImplicitDAE, problem).F(None, None, 0.0)
 
 
+def test_raises_not_implemented_error_if_jac_F_is_called(nvars=(1,)):
+    problem = DummyImplicitDAE(nvars=nvars)
+
+    with pytest.raises(
+        NotImplementedError, match=r"Subclasses must implement jac_F\(u_dot, u, t\)\."
+    ):
+        problem.jac_F(None, None, 0.0)
+
+
 def test_instance_with_F_is_successful(nvars=(1,)):
     problem = DummyImplicitDAE(nvars=nvars)
 
