@@ -25,18 +25,18 @@ class FullyImplicitNodeSystem:
         self.base = base
         self.alpha = alpha
 
-    def state(self, du):
+    def state(self, u_dot):
         """State ``u = b + alpha du`` (new object)."""
-        return self.base + self.alpha * du
+        return self.base + self.alpha * u_dot
 
-    def residual(self, du):
+    def residual(self, u_dot):
         """Flat residual ``F(du, b + alpha du, t)``."""
-        return self.problem.F(du, self.state(du), self.t).flat()
+        return self.problem.F(u_dot, self.state(u_dot), self.t).flat()
 
-    def jacobian(self, du):
+    def jacobian(self, u_dot):
         """``dF/du' + alpha dF/du``, or `None` without Jacobians."""
         try:
-            F_du, F_u = self.problem.jac_F(du, self.state(du), self.t)
+            F_u_dot, F_u = self.problem.jac_F(u_dot, self.state(u_dot), self.t)
         except NotImplementedError:
             return None
-        return F_du + self.alpha * F_u
+        return F_u_dot + self.alpha * F_u

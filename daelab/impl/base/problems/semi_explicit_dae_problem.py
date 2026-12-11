@@ -257,6 +257,30 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
         f[:] = (self.f_diff(u, t), self.f_alg(u, t))
         return f
 
+    def F(self, u_dot, u, t):
+        """
+        Fully implicit form ``(y_dot - f(y, z, t), g(y, z, t))`` of the
+        semi-explicit DAE.
+
+        Parameters
+        ----------
+        u_dot : Array
+            Derivative of the numerical solution.
+        u : Array
+            Numerical solution.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        r : SemiexplicitArray
+            The evaluated semi-explicit DAE system in fully implicit form.
+        """
+
+        r = self.dtype_u(self.init)
+        r[:] = (u_dot.diff - self.f_diff(u, t), self.f_alg(u, t))
+        return r
+
     def u_exact(self, t):
         """
         Computes the exact solution of `y` and `z` at time `t`.

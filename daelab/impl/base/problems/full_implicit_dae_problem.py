@@ -113,6 +113,32 @@ class FullimplicitDAEProblem(DAEProblem, ABC):
         """
         raise NotImplementedError("Subclasses must implement F(u_dot, u, t).")
 
+    def jac_F(self, u_dot, u, t):
+        """
+        Evaluates the Jacobian of the DAE function `F(u_dot, u, t)`.
+
+        Parameters
+        ----------
+        u_dot : Array
+            Derivative of the numerical solution.
+        u : Array
+            Numerical solution.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        np.ndarray
+            Evaluated Jacobian of the right-hand side of the DAE at current
+            time.
+
+        Raises
+        ------
+        NotImplementedError
+            If the subclasses did not implemented the method.
+        """
+        raise NotImplementedError("Subclasses must implement jac_F(u_dot, u, t).")
+
     def u_exact(self, t):
         """
         Computes the exact solution of `u` at time `t`.
