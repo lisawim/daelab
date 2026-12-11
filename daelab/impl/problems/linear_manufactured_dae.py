@@ -149,40 +149,6 @@ class LinearManufacturedDAE(SemiexplicitDAEProblem):
 
         return np.array([[-2.0]]), np.array([[-1.0]])
 
-    def solve_system_si(self, factor, u0, t, rhs):
-        """
-        Solves the linear implicit system by a direct solve.
-
-        Parameters
-        ----------
-        factor : float
-            Local stepsize or any other factor required for quadrature.
-        u0 : SemiexplicitArray
-            Initial guess for `u`.
-        t : float
-            Current time.
-        rhs : SemiexplicitArray
-            Right-hand side for the linear implicit system.
-
-        Returns
-        -------
-        SemiexplicitArray
-            Solution `u` of the linear system.
-        """
-        b = np.r_[2 * rhs.diff[:], 2 * rhs.diff[:]]
-        C = np.array(
-            [
-                [1 + factor * 2.0, -1.0],
-                [factor * 2.0, 1.0],
-            ]
-        )
-
-        u = np.linalg.solve(C, b)
-
-        solution = self.dtype_u(self.init)
-        solution[:] = (u[0], u[1])
-        return solution
-
     def u_exact(self, t):
         """
         Computes the exact solution of `u` at time `t`.
