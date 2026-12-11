@@ -1,4 +1,4 @@
-class FullyImplicitNodeSystem:
+class FullimplicitNodeSystem:
     r"""
     Implicit system at one collocation node for DAEs
     :math:`F(u', u, t) = 0`, solved for the derivative :math:`U'`:
