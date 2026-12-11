@@ -11,10 +11,10 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
     .. math::
         \begin{aligned}
             x_1'(t) ={}&
-                \\left(a - \frac{1}{2-t}\right) x_1(t) \\
+                \left(a - \frac{1}{2-t}\right) x_1(t) \\
                 &+ (2-t) a z(t)
                 + \frac{3-t}{2-t} e^t.
-        \\end{aligned}
+        \end{aligned}
 
     .. math::
         x_2' (t) = \frac{1 - a}{t - 2} x_1 (t) - x_2 (t) + (a - 1) z(t) + 2 e^t,
@@ -188,7 +188,7 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         Returns
         -------
         tuple[np.ndarray, np.ndarray]
-            Blocks of shape ``(2, 1)`` and ``(1, 1)``.
+            Blocks of shape ``(1, 2)`` and ``(1, 1)``.
         """
 
         gy = np.array([[t + 2.0, t**2 - 4.0]])

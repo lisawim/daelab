@@ -51,13 +51,6 @@ class LinearStiffDAE(IMEXSplitting, SemiexplicitDAEProblem):
         exponentially growing solution.
     name : str, optional
         Name of the problem.
-    newton_tol : float, optional
-        Tolerance for Newton's method.
-    newton_maxiter : int, float
-        Number of maximum Newton iterations.
-    stop_at_maxiter : bool, optional
-        Flag to decide if simulation is stopped if maximum number of Newton
-        iterations is reached.
 
     Attributes
     ----------
