@@ -22,7 +22,7 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
     .. math::
         0 = (t + 2) x_1 (t) + (t^2 - 4) x_2 (t) - (t^2 + t - 2) e^t,
 
-    for :math:`t \\in [0.0, 1.0]` with differential variables :math:`x_1`,
+    for :math:`t \in [0.0, 1.0]` with differential variables :math:`x_1`,
     :math:`x_2` and algebraic variable :math:`z`. The exact solution is given by
 
     .. math::
