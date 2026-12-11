@@ -81,9 +81,7 @@ def random_u(problem, seed):
     return u
 
 
-@pytest.fixture(
-    params=[LinearAscherPetzoldDAE, LinearManufacturedDAE, LinearStiffDAE]
-)
+@pytest.fixture(params=[LinearAscherPetzoldDAE, LinearManufacturedDAE, LinearStiffDAE])
 def problem(request):
     return request.param()
 
@@ -354,9 +352,7 @@ def test_F_is_fully_implicit_form(problem):
 
     F = problem.F(u_dot, u, t)
 
-    np.testing.assert_allclose(
-        F.diff[...], u_dot.diff[...] - problem.f_diff(u, t)[...]
-    )
+    np.testing.assert_allclose(F.diff[...], u_dot.diff[...] - problem.f_diff(u, t)[...])
     np.testing.assert_allclose(F.alg[...], problem.f_alg(u, t)[...])
 
 

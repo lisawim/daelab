@@ -129,9 +129,7 @@ TOL = {
 
 
 def test_is_sdc_method_with_QD():
-    method = FullIntegratingSDC(
-        num_nodes=4, quad_type="RADAU-RIGHT", QD_type="IE"
-    )
+    method = FullIntegratingSDC(num_nodes=4, quad_type="RADAU-RIGHT", QD_type="IE")
 
     assert isinstance(method, SDCMethod)
     assert method.QD_type == "IE"
@@ -219,8 +217,7 @@ def test_update_passes_expected_system_per_node(QD_type, t=0.0, dt=0.5):
         system = call["system"]
         expected_base = (
             u0
-            + dt
-            * sum((Q[m, j] - QD[m, j]) * u_dot_old[j + 1] for j in range(M))
+            + dt * sum((Q[m, j] - QD[m, j]) * u_dot_old[j + 1] for j in range(M))
             + dt * sum(QD[m, j] * U_DOT_NEW for j in range(m))
         )
         expected_u = u0 + dt * sum(Q[m, j] * U_DOT_NEW for j in range(M))
@@ -304,9 +301,7 @@ def test_converges_to_same_collocation_solution_as_sdc_c(
 
 
 @pytest.mark.parametrize("QD_type", ["IE", "LU"])
-def test_residual_is_large_before_and_small_after_convergence(
-    QD_type, t=0.0, dt=0.01
-):
+def test_residual_is_large_before_and_small_after_convergence(QD_type, t=0.0, dt=0.01):
     problem = LinearManufacturedDAE()
     method = make_method(problem, 3, QD_type)
     start(method, problem, t, dt)
@@ -337,9 +332,7 @@ def test_compute_residual_is_max_norm_of_F_over_nodes(t=0.0, dt=0.5):
 
 
 @pytest.mark.parametrize("QD_type", ["IE", "LU"])
-def test_array_and_semiexplicit_form_give_identical_sweeps(
-    QD_type, t=0.0, dt=0.01
-):
+def test_array_and_semiexplicit_form_give_identical_sweeps(QD_type, t=0.0, dt=0.01):
     """Same DAE, once with Array, once with SemiexplicitArray."""
     array_problem, semi_problem = LinearArrayDAE(), LinearManufacturedDAE()
     a = make_method(array_problem, 3, QD_type)
@@ -350,9 +343,7 @@ def test_array_and_semiexplicit_form_give_identical_sweeps(
     for _ in range(4):
         a.update_node_values(t, dt)
         s.update_node_values(t, dt)
-        np.testing.assert_allclose(
-            a.u.as_flat(), s.u.as_flat(), rtol=1e-14, atol=1e-14
-        )
+        np.testing.assert_allclose(a.u.as_flat(), s.u.as_flat(), rtol=1e-14, atol=1e-14)
         np.testing.assert_allclose(
             a.u_dot.as_flat(), s.u_dot.as_flat(), rtol=1e-14, atol=1e-14
         )

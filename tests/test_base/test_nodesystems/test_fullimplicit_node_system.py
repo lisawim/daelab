@@ -250,9 +250,7 @@ def test_linear_direct_solve_solves_system(problem):
     u_dot = LinearDirectSolve().solve(system, problem.dtype_u(problem.init))
 
     scale = max(1.0, np.max(np.abs(system.jacobian(u_dot))))
-    np.testing.assert_allclose(
-        system.residual(u_dot), 0.0, atol=1e-12 * scale
-    )
+    np.testing.assert_allclose(system.residual(u_dot), 0.0, atol=1e-12 * scale)
 
 
 # ---------------------------------------------------------------------------
@@ -271,9 +269,7 @@ def test_works_with_plain_array_problem():
     expected = problem.M @ u_dot[...] - problem.A @ u[...] - [T, 0.0]
     np.testing.assert_allclose(system.residual(u_dot), expected)
 
-    np.testing.assert_allclose(
-        system.jacobian(u_dot), problem.M - ALPHA * problem.A
-    )
+    np.testing.assert_allclose(system.jacobian(u_dot), problem.M - ALPHA * problem.A)
 
     solution = LinearDirectSolve().solve(system, _array([0.0, 0.0]))
     assert type(solution) is Array

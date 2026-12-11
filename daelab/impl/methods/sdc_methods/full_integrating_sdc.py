@@ -163,9 +163,7 @@ class FullIntegratingSDC(SDCMethod):
                 u_base = u_base + dt * self.QD[m, j] * self.u_dot[j + 1]
 
             system = self.node_system(self._tau[m], dt * self.QD[m, m], u_base)
-            self.u_dot[m + 1] = self.node_solver.solve(
-                system, self.u_dot[m + 1]
-            )
+            self.u_dot[m + 1] = self.node_solver.solve(system, self.u_dot[m + 1])
 
         # u_m = u_0 + dt * sum_j Q[m, j] U'_j
         for m in range(M):
@@ -189,4 +187,3 @@ class FullIntegratingSDC(SDCMethod):
             r = prob.F(self.u_dot[m + 1], self.u[m + 1], tau).flat()
             res_norm.append(np.max(np.abs(r)))
         return max(res_norm)
-
