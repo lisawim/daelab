@@ -125,7 +125,7 @@ def test_init_passes_parameters_to_method():
 
 @pytest.mark.parametrize("num_nodes", [3, 4, 5])
 @pytest.mark.parametrize("QD_type", ["IE", "EE", "LU", "MIN-SR-S", "MIN-SR-NS"])
-def test_si_sdc_update_node_values_correctly_updates_values_at_nodes_for_index_one_problem(
+def test_si_sdc_correctly_updates_values_at_nodes_for_index_one_problem(
     problem_index_one,
     num_nodes,
     QD_type,
@@ -149,7 +149,7 @@ def test_si_sdc_update_node_values_correctly_updates_values_at_nodes_for_index_o
 
 @pytest.mark.parametrize("num_nodes", [3, 4, 5])
 @pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
-def test_si_sdc_update_node_values_correctly_updates_values_at_nodes_for_index_two_problem(
+def test_si_sdc_correctly_updates_values_at_nodes_for_index_two_problem(
     problem_index_two,
     num_nodes,
     QD_type,
@@ -195,7 +195,9 @@ def test_update_node_values_decreases_residual_down_to_collocation_solution(
         assert np.allclose(node.flat(), values, rtol=0.0, atol=1e-14)
 
 
-def test_compute_residual_is_max_norm_over_nodes_and_components(problem_index_one, t=0.0, dt=0.5):
+def test_compute_residual_is_max_norm_over_nodes_and_components(
+    problem_index_one, t=0.0, dt=0.5
+):
     sdc = make_method(3, QD_type="IE", problem=problem_index_one)
 
     tau = [t + dt * node for node in sdc.nodes]
@@ -224,7 +226,9 @@ def test_f_implicit_is_full_differential_rhs(problem_index_one):
     sdc = make_method(3, QD_type="IE", problem=problem_index_one)
     u, t = random_u(problem_index_one, 0), 0.3
 
-    np.testing.assert_allclose(sdc.f_implicit(u, t)[...], problem_index_one.f_diff(u, t)[...])
+    np.testing.assert_allclose(
+        sdc.f_implicit(u, t)[...], problem_index_one.f_diff(u, t)[...]
+    )
     for block, ref in zip(
         sdc.jac_f_implicit(u, t), problem_index_one.jac_f_diff(u, t), strict=True
     ):
@@ -251,7 +255,12 @@ def test_node_system_has_expected_parameters(problem_index_one):
 
 def test_node_system_residual_is_semi_integrating_sdc_equation(problem_index_two):
     sdc = make_method(3, QD_type="IE", problem=problem_index_two)
-    y_base, x, t, alpha = random_u(problem_index_two, 2), random_u(problem_index_two, 3), 0.3, 0.05
+    y_base, x, t, alpha = (
+        random_u(problem_index_two, 2),
+        random_u(problem_index_two, 3),
+        0.3,
+        0.05,
+    )
 
     residual = sdc.node_system(t, alpha, y_base).residual(x)
 
@@ -261,20 +270,28 @@ def test_node_system_residual_is_semi_integrating_sdc_equation(problem_index_two
     u.alg[...] = s_alg * x.alg[...] + y_base.alg[...]
 
     u_state_expected = sdc.node_system(t, alpha, y_base).state(x)
-    np.testing.assert_allclose(u_state_expected.diff[...], u.diff[...], rtol=0.0, atol=1e-14)
-    np.testing.assert_allclose(u_state_expected.alg[...], u.alg[...], rtol=0.0, atol=1e-14)
+    np.testing.assert_allclose(
+        u_state_expected.diff[...], u.diff[...], rtol=0.0, atol=1e-14
+    )
+    np.testing.assert_allclose(
+        u_state_expected.alg[...], u.alg[...], rtol=0.0, atol=1e-14
+    )
 
     expected_diff = x.diff[...] - c * problem_index_two.f_diff(u, t)[...]
     expected_alg = problem_index_two.f_alg(u, t)[...]
-    np.testing.assert_allclose(residual, np.concatenate([expected_diff, expected_alg]), rtol=0.0, atol=1e-14)
+    np.testing.assert_allclose(
+        residual, np.concatenate([expected_diff, expected_alg]), rtol=0.0, atol=1e-14
+    )
 
 
 def test_node_solver_defaults_to_problem_choice(problem_index_one, problem_index_two):
     assert isinstance(
-        make_method(3, QD_type="IE", problem=problem_index_one).node_solver, LinearDirectSolve
+        make_method(3, QD_type="IE", problem=problem_index_one).node_solver,
+        LinearDirectSolve,
     )
     assert isinstance(
-        make_method(3, QD_type="IE", problem=problem_index_one).node_solver, LinearDirectSolve
+        make_method(3, QD_type="IE", problem=problem_index_one).node_solver,
+        LinearDirectSolve,
     )
 
 
@@ -326,18 +343,20 @@ def test_update_passes_expected_system_per_node(QD_type, t=0.0, dt=0.5):
         )
 
         # stored results
-        assert np.allclose(
-            method.u[m + 1].diff[...], expected_y, rtol=0.0, atol=1e-14
-        )
+        assert np.allclose(method.u[m + 1].diff[...], expected_y, rtol=0.0, atol=1e-14)
         assert np.allclose(method.f[m + 1].diff[...], Y_PRIME_NEW)
         assert np.allclose(method.u[m + 1].alg[...], Z_NEW)
     assert np.all(method.u[0].diff[...] == Y0), "Initial value has been changed."
 
 
 @pytest.mark.parametrize("QD_type", ["IE", "LU"])
-def test_each_node_value_solves_its_node_system(problem_index_one, QD_type, t=0.0, dt=0.01):
+def test_each_node_value_solves_its_node_system(
+    problem_index_one, QD_type, t=0.0, dt=0.01
+):
     solver = RecordingSolver(inner=LinearDirectSolve())
-    method = make_method(3, QD_type=QD_type, problem=problem_index_one, node_solver=solver)
+    method = make_method(
+        3, QD_type=QD_type, problem=problem_index_one, node_solver=solver
+    )
     start(method, problem_index_one, t, dt)
 
     method.update_node_values(t, dt)
@@ -346,9 +365,7 @@ def test_each_node_value_solves_its_node_system(problem_index_one, QD_type, t=0.
         result, system = call["result"], call["system"]
 
         # unknowns (Y'_m, Z_m) are stored in f[m + 1].diff and u[m + 1].alg
-        np.testing.assert_allclose(
-            method.f[m + 1].diff[...], result.diff[...]
-        )
+        np.testing.assert_allclose(method.f[m + 1].diff[...], result.diff[...])
         np.testing.assert_allclose(method.u[m + 1].alg[...], result.alg[...])
 
         # the stored unknowns solve the node system
