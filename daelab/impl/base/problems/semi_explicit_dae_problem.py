@@ -281,6 +281,23 @@ class SemiexplicitDAEProblem(DAEProblem, ABC):
         r[:] = (u_dot.diff - self.f_diff(u, t), self.f_alg(u, t))
         return r
 
+    def jac_F(self, u_dot, u, t):
+        """
+        Matrices ``(dF/du_dot, dF/du)`` of the fully implicit form, assembled
+        from the Jacobian blocks of ``f_diff`` and ``f_alg``.
+        """
+        fy, fz = self.jac_f_diff(u, t)
+        gy, gz = self.jac_f_alg(u, t)
+        n_d, n_a = fy.shape[0], gz.shape[0]
+        F_u_dot = np.block(
+            [
+                [np.eye(n_d), np.zeros((n_d, n_a))],
+                [np.zeros((n_a, n_d)), np.zeros((n_a, n_a))],
+            ]
+        )
+        F_u = np.block([[-fy, -fz], [gy, gz]])
+        return F_u_dot, F_u
+
     def u_exact(self, t):
         """
         Computes the exact solution of `y` and `z` at time `t`.

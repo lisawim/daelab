@@ -7,6 +7,7 @@ from daelab.impl.base.datatypes.semiexplicit import (
     SemiexplicitArray,
     SemiexplicitIMEXArray,
 )
+from daelab.impl.base.node_solvers.node_solvers import add_flat
 from daelab.impl.base.problems.semi_explicit_dae_problem import (
     SemiexplicitDAEProblem,
     algebraic_constraint,
@@ -16,6 +17,8 @@ from daelab.impl.base.problems.semi_explicit_dae_problem import (
 from daelab.impl.base.statistics.collector import StatsCollector
 from daelab.impl.base.statistics.run_state import RunState
 from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
+from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
+from daelab.impl.problems.linear_stiff_dae import LinearStiffDAE
 
 
 class OtherArray(Array):
@@ -68,6 +71,21 @@ class DummyMissingFAlg(SemiexplicitDAEProblem):
 
     def f_diff(self, u, t):
         return -u.diff[:] + u.alg[:]
+
+
+def random_u(problem, seed):
+    rng = np.random.default_rng(seed)
+    u = problem.dtype_u(problem.init)
+    u.diff[...] = rng.standard_normal(problem.nvars_diff)
+    u.alg[...] = rng.standard_normal(problem.nvars_alg)
+    return u
+
+
+@pytest.fixture(
+    params=[LinearAscherPetzoldDAE, LinearManufacturedDAE, LinearStiffDAE]
+)
+def problem(request):
+    return request.param()
 
 
 def test_attribute_init_should_be_tuple_of_dtype_and_nvars(
@@ -329,3 +347,36 @@ def test_statistics_are_logged_after_iteration_and_after_step():
         [T + DT]
     )
     assert stats.get("e_global_diff", event="post_step").value == pytest.approx([2e-3])
+
+
+def test_F_is_fully_implicit_form(problem):
+    u_dot, u, t = random_u(problem, 0), random_u(problem, 1), 0.3
+
+    F = problem.F(u_dot, u, t)
+
+    np.testing.assert_allclose(
+        F.diff[...], u_dot.diff[...] - problem.f_diff(u, t)[...]
+    )
+    np.testing.assert_allclose(F.alg[...], problem.f_alg(u, t)[...])
+
+
+def test_jac_F_matches_finite_differences(problem, eps=1e-7):
+    u_dot, u, t = random_u(problem, 0), random_u(problem, 1), 0.3
+    F_u_dot, F_u = problem.jac_F(u_dot, u, t)
+    n = u.flat().size
+
+    for J, wrt in ((F_u_dot, "u_dot"), (F_u, "u")):
+        assert J.shape == (n, n)
+        J_fd = np.empty((n, n))
+        for k in range(n):
+            e = np.zeros(n)
+            e[k] = eps
+            args_p = [u_dot.copy(), u.copy()]
+            args_m = [u_dot.copy(), u.copy()]
+            i = 0 if wrt == "u_dot" else 1
+            add_flat(args_p[i], e)
+            add_flat(args_m[i], -e)
+            J_fd[:, k] = (
+                problem.F(*args_p, t).flat() - problem.F(*args_m, t).flat()
+            ) / (2 * eps)
+        np.testing.assert_allclose(J, J_fd, rtol=1e-6, atol=1e-5)
