@@ -245,7 +245,7 @@ class SDCMethod(Method):
 
         # Initialization of provisional solution by spreading it to each node
         for m in range(1, self.num_nodes + 1):
-            self.u[m] = self.u[0]
+            self.u[m] = self.predict_node_value(tau, m)
             self.init_node_rhs(m, tau[m])
 
     def predict_node_value(self, tau, m):

@@ -15,8 +15,10 @@ class MockMethod:
         self.right_is_node = True
 
 
-def make_method(num_nodes=3):
-    return SDCMethod(num_nodes=num_nodes, quad_type="RADAU-RIGHT")
+def make_method(num_nodes=3, initial_guess="spread"):
+    return SDCMethod(
+        num_nodes=num_nodes, quad_type="RADAU-RIGHT", initial_guess=initial_guess
+    )
 
 
 def test_attributes_are_initialized_correctly():
@@ -32,9 +34,15 @@ def test_attributes_are_initialized_correctly():
     assert sdc.num_nodes == num_nodes
     assert sdc.quad_type == quad_type
     assert sdc.node_type == node_type
+    assert sdc.initial_guess == "spread"
     assert sdc.right_is_node
     assert sdc.u is None
     assert sdc.f is None
+
+
+def test_init_raises_value_error_if_initial_guess_is_not_known():
+    with pytest.raises(ValueError, match="Unknown initial guess"):
+        make_method(initial_guess="spreading")
 
 
 def test_init_raises_value_error_if_quad_type_is_not_radau_right():
@@ -217,6 +225,44 @@ def test_init_node_values_stores_rhs():
     sdc.init_node_values(t, dt)
 
     assert all(type(f) is prob.dtype_f for f in sdc.f)
+
+
+def test_predict_node_value_returns_initial_condition_if_spread():
+    method = make_method()
+    prob = LinearAscherPetzoldDAE()
+
+    sdc = method.bind(problem=prob)
+
+    t, dt = 0.3, 0.05
+    u0 = prob.u_exact(t)
+
+    sdc.u[0] = u0.copy()
+    sdc.init_node_values(t, dt)
+    guess = sdc.predict_node_value(sdc._tau, 1)
+    assert np.allclose(guess.diff, u0.diff, rtol=0.0, atol=1e-14)
+    assert np.allclose(guess.alg, u0.alg, rtol=0.0, atol=1e-14)
+
+
+def test_predict_node_values_raises_value_error_if_initial_guess_is_not_spread(
+    monkeypatch,
+):
+    problem = LinearAscherPetzoldDAE()
+    sdc = make_method()
+
+    assert sdc.initial_guess == "spread"
+
+    sdc = sdc.bind(problem)
+
+    t, dt = 0.3, 0.05
+    u0 = problem.u_exact(t)
+
+    sdc.u[0] = u0.copy()
+    sdc.init_node_values(t, dt)
+
+    monkeypatch.setattr(sdc, "initial_guess", "impl_euler")
+    match = "SDCMethod does not implement initial guess 'impl_euler'."
+    with pytest.raises(ValueError, match=match):
+        sdc.predict_node_value(sdc._tau, 1)
 
 
 def test_problem_access_before_setup_raises_runtime_error():
