@@ -33,6 +33,10 @@ class SDCMethod(Method):
     node_solver : NodeSolver or None, optional
         Solver for the implicit systems at the nodes. If `None`, the
         problem's ``default_node_solver()`` is used.
+    initial_guess : str, optional
+        Type of how the provisional solution is computed to start the iterative
+        SDC method. Default is ``"spread"``, i.e., the initial condition
+        :math:`u0` is spread to each collocation node.
 
     Attributes
     ----------
@@ -46,12 +50,15 @@ class SDCMethod(Method):
         Type of nodes.
     """
 
+    INITIAL_GUESSES = ("spread",)
+
     def __init__(
         self,
         num_nodes: int,
         quad_type: str,
         node_type: str = "LEGENDRE",
         node_solver=None,
+        initial_guess: str = "spread",
     ):
         if num_nodes < 2:
             raise ValueError("num_nodes must be greater than or equal to two!")
@@ -60,6 +67,14 @@ class SDCMethod(Method):
             raise ValueError(
                 "Use 'RADAU-RIGHT'. Other quadrature types cannot be used yet."
             )
+
+        if initial_guess not in self.INITIAL_GUESSES:
+            raise ValueError(
+                f"Unknown initial guess {initial_guess!r}; "
+                f"choose one of {self.INITIAL_GUESSES}."
+            )
+
+        self.initial_guess = initial_guess
 
         self.num_nodes = num_nodes
         self.quad_type = quad_type
@@ -223,14 +238,28 @@ class SDCMethod(Method):
     def init_node_values(self, t, dt):
         """Initializes the values at internal nodes."""
 
-        tau = [t + dt * node for node in self.nodes]
+        self._tau = [t + dt * node for node in self.nodes]
+        tau = [t] + self._tau
 
         self.f[0] = self.eval_f(self.u[0], t)
 
         # Initialization of provisional solution by spreading it to each node
         for m in range(1, self.num_nodes + 1):
             self.u[m] = self.u[0]
-            self.f[m] = self.eval_f(self.u[m], tau[m - 1])
+            self.init_node_rhs(m, tau[m])
+
+    def predict_node_value(self, tau, m):
+        if self.initial_guess == "spread":
+            return self.u[0]
+        else:
+            raise ValueError(
+                f"{type(self).__name__} does not implement initial guess "
+                f"{self.initial_guess!r}."
+            )
+
+    def init_node_rhs(self, m, t):
+        """Stores what belongs to ``u[m]`` at time ``t``; default: ``f``."""
+        self.f[m] = self.eval_f(self.u[m], t)
 
     def compute_defect(self):
         """Computes the defect term using `Q-Q_delta`."""

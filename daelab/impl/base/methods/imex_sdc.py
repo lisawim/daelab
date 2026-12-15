@@ -36,6 +36,10 @@ class IMEXSDCMethod(SDCMethod):
     node_solver : NodeSolver or None, optional
         Solver for the node systems. If `None`, the problem's
         ``default_node_solver()`` is used.
+    initial_guess : str, optional
+        Type of how the provisional solution is computed to start the iterative
+        SDC method. Default is ``"spread"``, i.e., the initial condition
+        :math:`u0` is spread to each collocation node.
 
     Attributes
     ----------
@@ -63,12 +67,14 @@ class IMEXSDCMethod(SDCMethod):
         quad_type: str,
         node_type: str = "LEGENDRE",
         node_solver=None,
+        initial_guess: str = "spread",
     ):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
             node_type=node_type,
             node_solver=node_solver,
+            initial_guess=initial_guess,
         )
 
     @property

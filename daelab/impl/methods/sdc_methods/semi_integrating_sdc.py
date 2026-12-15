@@ -41,18 +41,39 @@ class SemiIntegratingSDC(ConstrainedSDC):
     - The array ``self.u[m + 1]`` stores :math:`(y_m, Z_m)`.
     """
 
-    def init_node_values(self, t: float, dt: float):
-        """
-        Initializes the values at internal nodes. In `f`, the derivative of `u`
-        is stored.
-        """
+    DERIVATIVES_GUESSES = ("zero", "rhs")
 
-        self._tau = [t + dt * node for node in self.nodes]
-        self.f[0][...] = 0.0
+    def __init__(
+        self,
+        num_nodes: int,
+        quad_type: str,
+        QD_type: str,
+        node_type: str = "LEGENDRE",
+        node_solver=None,
+        initial_guess: str = "spread",
+        derivative_guess: str = "zero",
+    ):
+        """Initialization routine."""
+        super().__init__(
+            num_nodes=num_nodes,
+            quad_type=quad_type,
+            QD_type=QD_type,
+            node_type=node_type,
+            node_solver=node_solver,
+            initial_guess=initial_guess,
+        )
 
-        # Initialization of provisional solution by spreading it to each node
-        for m in range(1, self.num_nodes + 1):
-            self.u[m] = self.u[0]
+        if derivative_guess not in self.DERIVATIVES_GUESSES:
+            raise ValueError(
+                f"Unknown derivative guess {derivative_guess!r}; "
+                f"choose one of {self.DERIVATIVES_GUESSES}."
+            )
+        self.derivative_guess = derivative_guess
+
+    def init_node_rhs(self, m, t):
+        if m == 0 or self.derivative_guess == "rhs":
+            super().init_node_rhs(m, t)
+        else:
             self.f[m][...] = 0.0
 
     def node_system(self, t, alpha, y_base):

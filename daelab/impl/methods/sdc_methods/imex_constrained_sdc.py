@@ -5,9 +5,10 @@ from daelab.impl.base.methods.imex_sdc import IMEXSDCMethod
 from daelab.impl.base.nodesystems.semiexplicit_node_system import (
     SemiexplicitNodeSystem,
 )
+from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDCBase
 
 
-class IMEXConstrainedSDC(IMEXSDCMethod):
+class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
     r"""
     Constrained SDC with IMEX splitting :math:`f = f_I + f_E` for semi-explicit
     DAEs.
@@ -57,12 +58,14 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
         QE_type: str,
         node_type: str = "LEGENDRE",
         node_solver=None,
+        initial_guess: str = "spread",
     ):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
             node_type=node_type,
             node_solver=node_solver,
+            initial_guess=initial_guess,
         )
 
         self.QI_type = QI_type
@@ -75,37 +78,22 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
         """Part of ``f`` treated implicitly: the stiff part ``f_I``."""
         return self.problem.f_diff_impl(u, t)
 
+    def f_explicit(self, u, t):
+        """Part of ``f`` treated explicitly: the non-stiff part ``f_E``."""
+        return self.problem.f_diff_expl(u, t)
+
     def jac_f_implicit(self, u, t):
         """Jacobian blocks of ``f_implicit``."""
         return self.problem.jac_f_diff_impl(u, t)
 
-    def node_system(self, t, alpha, rhs):
-        """
-        System ``Y - alpha f_I(Y, Z, t) = rhs.diff``, ``g(Y, Z, t) = 0``.
+    def f_diff_at(self, j):
+        return self.f[j].diff.full_rhs
 
-        Parameters
-        ----------
-        t : float
-            Time at the node.
-        alpha : float
-            ``dt * QI[m, m]``.
-        rhs : SemiexplicitArray
-            Known part ``y_base`` in ``rhs.diff``.
+    def f_impl_at(self, j):
+        return self.f[j].diff.impl
 
-        Returns
-        -------
-        SemiexplicitNodeSystem
-            The system in the unknowns ``(Y, Z)``.
-        """
-
-        return SemiexplicitNodeSystem(
-            self.problem,
-            t,
-            self.f_implicit,
-            self.jac_f_implicit,
-            rhs=rhs,
-            c=alpha,
-        )
+    def f_expl_at(self, j):
+        return self.f[j].diff.expl
 
     def compute_defect(self, dt: float):
         """Computes the defect term using `Q-Q_delta`."""
@@ -144,19 +132,3 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
             self.u[m + 1] = self.node_solver.solve(system, self.u[m + 1])
 
             self.f[m + 1] = self.eval_f(self.u[m + 1], tau[m])
-
-    def compute_residual(self, dt):
-        """Computes the residual."""
-        prob = self.problem
-
-        res_norm = []
-        res = NodeList(prob.dtype_u, prob.init, self.num_nodes - 1)
-        for m in range(self.num_nodes):
-            res[m].diff[:] += self.u[0].diff[:] - self.u[m + 1].diff[:]
-            for j in range(self.num_nodes):
-                res[m].diff[:] += dt * self.Q[m, j] * self.f[j + 1].diff.full_rhs[:]
-
-            res_norm.append(np.max(np.abs(res[m].diff[:])))
-
-        residual = max(res_norm)
-        return residual
