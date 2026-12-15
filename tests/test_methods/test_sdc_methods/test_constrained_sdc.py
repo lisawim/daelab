@@ -320,6 +320,40 @@ def test_f_implicit_is_full_differential_rhs():
         np.testing.assert_allclose(block, ref)
 
 
+def test_f_explicit_is_None():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+    u, t = random_u(problem, 0), 0.3
+
+    assert method.f_explicit(u, t) is None
+
+
+def test_f_impl_at_returns_differential_rhs_at_node():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+
+    t, dt = 0.0, 0.5
+    u0 = problem.u_exact(t)
+    method.u[0] = u0.copy()
+    method.init_node_values(t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert np.allclose(method.f[m].diff, method.f_impl_at(m), rtol=0.0, atol=1e-14)
+
+
+def test_f_expl_at_returns_None():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+
+    t, dt = 0.0, 0.5
+    u0 = problem.u_exact(t)
+    method.u[0] = u0.copy()
+    method.init_node_values(t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert method.f_expl_at(m) is None
+
+
 def test_node_system_has_expected_parameters():
     problem = LinearStiffDAE()
     method = make_method(problem, 3, "IE")
