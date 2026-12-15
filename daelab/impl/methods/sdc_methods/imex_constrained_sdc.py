@@ -1,10 +1,6 @@
-import numpy as np
 
 from daelab.impl.base.datatypes.node_list import NodeList
 from daelab.impl.base.methods.imex_sdc import IMEXSDCMethod
-from daelab.impl.base.nodesystems.semiexplicit_node_system import (
-    SemiexplicitNodeSystem,
-)
 from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDCBase
 
 

@@ -25,7 +25,7 @@ class ConstrainedSDCBase(SDCMethod):
 
     def f_impl_at(self, j):
         return self.f_diff_at(j)
-    
+
     def f_expl_at(self, j):
         return None
 
@@ -69,7 +69,7 @@ class ConstrainedSDCBase(SDCMethod):
         if self.initial_guess == "impl_euler":
             f_expl = self.f_explicit(self.u[m - 1], tau[m - 1])
             if f_expl is not None:
-                rhs.diff[:] += h * f_expl[:]    
+                rhs.diff[:] += h * f_expl[:]
             system = self.euler_system(tau[m], h, rhs)
         else:
             rhs.diff[:] += h * self.f_diff_at(m - 1)[:]
