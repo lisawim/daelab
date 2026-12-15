@@ -70,6 +70,8 @@ class FullIntegratingSDC(SDCMethod):
       works for `Array` and `SemiexplicitArray`.
     """
 
+    DERIVATIVE_GUESSES = ("zero",)
+
     def __init__(
         self,
         num_nodes: int,
@@ -77,6 +79,8 @@ class FullIntegratingSDC(SDCMethod):
         QD_type: str,
         node_type: str = "LEGENDRE",
         node_solver=None,
+        initial_guess: str = "spread",
+        derivative_guess: str = "zero",
     ):
         """Initialization routine."""
         super().__init__(
@@ -84,7 +88,15 @@ class FullIntegratingSDC(SDCMethod):
             quad_type=quad_type,
             node_type=node_type,
             node_solver=node_solver,
+            initial_guess=initial_guess,
         )
+
+        if derivative_guess not in self.DERIVATIVE_GUESSES:
+            raise ValueError(
+                f"Unknown derivative guess {derivative_guess!r}; "
+                f"choose one of {self.DERIVATIVE_GUESSES}."
+            )
+        self.derivative_guess = derivative_guess
 
         self.QD_type = QD_type
         self.QD = self.get_QDelta(QD_type=self.QD_type)

@@ -131,7 +131,7 @@ def test_initial_guess_per_class():
 
 
 def test_si_sdc_derivative_guesses():
-    assert SemiIntegratingSDC.DERIVATIVES_GUESSES == ("zero", "rhs")
+    assert SemiIntegratingSDC.DERIVATIVE_GUESSES == ("zero", "rhs")
     si_sdc = SemiIntegratingSDC(3, "RADAU-RIGHT", "IE")
     assert si_sdc.derivative_guess == "zero"
 
@@ -151,6 +151,16 @@ def test_unknown_derivative_guess_raises_value_error():
     match = "Unknown derivative guess"
     with pytest.raises(ValueError, match=match):
         SemiIntegratingSDC(3, "RADAU-RIGHT", "IE", derivative_guess="one")
+
+
+def test_si_sdc_initializes_derivatives_with_zero(problem_index_one):
+    t, dt = 0.0, 0.5
+    method = make_method(3, "IE", problem=problem_index_one, derivative_guess="zero")
+
+    method, _ = start(method, problem_index_one, t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert np.all(method.f[m].flat() == 0.0)
 
 
 def test_si_sdc_zero_derivatives_keep_the_states(problem_index_one):

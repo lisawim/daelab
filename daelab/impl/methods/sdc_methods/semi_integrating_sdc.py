@@ -41,7 +41,7 @@ class SemiIntegratingSDC(ConstrainedSDC):
     - The array ``self.u[m + 1]`` stores :math:`(y_m, Z_m)`.
     """
 
-    DERIVATIVES_GUESSES = ("zero", "rhs")
+    DERIVATIVE_GUESSES = ("zero", "rhs")
 
     def __init__(
         self,
@@ -63,15 +63,15 @@ class SemiIntegratingSDC(ConstrainedSDC):
             initial_guess=initial_guess,
         )
 
-        if derivative_guess not in self.DERIVATIVES_GUESSES:
+        if derivative_guess not in self.DERIVATIVE_GUESSES:
             raise ValueError(
                 f"Unknown derivative guess {derivative_guess!r}; "
-                f"choose one of {self.DERIVATIVES_GUESSES}."
+                f"choose one of {self.DERIVATIVE_GUESSES}."
             )
         self.derivative_guess = derivative_guess
 
     def init_node_rhs(self, m, t):
-        if m == 0 or self.derivative_guess == "rhs":
+        if self.derivative_guess == "rhs":
             super().init_node_rhs(m, t)
         else:
             self.f[m][...] = 0.0
