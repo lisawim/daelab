@@ -14,7 +14,10 @@ from daelab.impl.base.node_solvers.node_solvers import (
 from daelab.impl.base.nodesystems.semiexplicit_node_system import (
     SemiexplicitNodeSystem,
 )
-from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
+from daelab.impl.methods.sdc_methods.constrained_sdc import (
+    ConstrainedSDCBase,
+    ConstrainedSDC,
+)
 from daelab.impl.methods.sdc_methods.imex_constrained_sdc import IMEXConstrainedSDC
 from daelab.impl.problems.linear_stiff_dae import LinearStiffDAE
 from daelab.impl.simulation.time_stepper import TimeStepper
@@ -125,6 +128,7 @@ def random_u(problem, seed):
 def start(method, problem, t, dt):
     method.u[0] = problem.u_exact(t)
     method.init_node_values(t, dt)
+    return method, [t] + [t + dt * node for node in method.nodes]
 
 
 def make_method(problem, num_nodes, QI_type, QE_type, imex=True, **kwargs):
@@ -164,6 +168,61 @@ def test_QI_QE_attributes_are_correctly_stored(QI_type, QE_type, num_nodes):
     assert sdc_c.QI_type == QI_type and sdc_c.QE_type == QE_type
     assert isinstance(sdc_c.QI, np.ndarray) and isinstance(sdc_c.QE, np.ndarray)
     assert sdc_c.QI.shape == sdc_c.QE.shape == (num_nodes, num_nodes)
+
+
+def test_imex_sdc_c_initial_guess_per_class():
+    assert ConstrainedSDCBase.INITIAL_GUESSES == ("spread", "impl_euler", "expl_euler")
+    assert ConstrainedSDCBase.INITIAL_GUESSES == IMEXConstrainedSDC.INITIAL_GUESSES
+
+
+def test_imex_sdc_c_default_initial_guess_is_spread():
+    imex_sdc_c = IMEXConstrainedSDC(3, "RADAU-RIGHT", "IE", "EE")
+    assert imex_sdc_c.initial_guess == "spread"
+
+
+def test_unknown_initial_guess_for_imex_sdc_c_raises_value_error():
+    match = "Unknown initial guess"
+    with pytest.raises(ValueError, match=match):
+        ConstrainedSDC(3, "RADAU-RIGHT", "IE", initial_guess="runge_kutta")
+
+
+def test_explicit_euler_steps_for_imex_sdc_c():
+    t, dt = 0.0, 0.01
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "LU", "EE", initial_guess="expl_euler")
+    method, tau = start(method, problem, t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        h = tau[m] - tau[m - 1]
+        u, u_prev = method.u[m], method.u[m - 1]
+        expected = u_prev.diff[...] + h * problem.f_diff(u_prev, tau[m - 1])[...]
+        np.testing.assert_allclose(expected, u.diff[...], atol=1e-12)
+        np.testing.assert_allclose(problem.f_alg(u, tau[m])[...], 0.0, atol=1e-12)
+
+
+def test_imex_euler_steps_treats_explicit_part_explicitly():
+    t, dt = 0.0, 0.01
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "LU", "EE", initial_guess="impl_euler")
+    method, tau = start(method, problem, t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        h = tau[m] - tau[m - 1]
+        u, u_prev = method.u[m], method.u[m - 1]
+        lhs = u.diff[...] - h * problem.f_diff_impl(u, tau[m])[...]
+        rhs = u_prev.diff[...] + h * problem.f_diff_expl(u_prev, tau[m - 1])[...]
+        np.testing.assert_allclose(lhs, rhs, atol=1e-12)
+        np.testing.assert_allclose(problem.f_alg(u, tau[m])[...], 0.0, atol=1e-12)
+
+
+@pytest.mark.parametrize("guess", ["impl_euler", "expl_euler"])
+def test_imex_sdc_c_initial_value_is_not_changed(guess):
+    t, dt = 0.0, 0.01
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "LU", "EE", initial_guess="impl_euler")
+    method, tau = start(method, problem, t, dt)
+
+    np.testing.assert_array_equal(method.u[0].flat(), problem.u_exact(t).flat())
 
 
 def test_get_QDelta_explicit_should_raise_value_error_if_matrix_is_upper_triangular(
@@ -475,7 +534,7 @@ def test_each_node_value_solves_its_node_system(QI_type, QE_type, t=0.0, dt=0.01
     problem = LinearStiffDAE()
     solver = RecordingSolver(inner=LinearDirectSolve())
     method = make_method(problem, 3, QI_type, QE_type, node_solver=solver)
-    start(method, problem, t, dt)
+    method, tau = start(method, problem, t, dt)
 
     method.update_node_values(t, dt)
 
@@ -492,7 +551,7 @@ def test_solver_choice_does_not_change_the_sweep(QI_type, t=0.0, dt=0.01):
     direct = make_method(problem, 3, QI_type, "EE", node_solver=LinearDirectSolve())
     newton = make_method(problem, 3, QI_type, "EE", node_solver=Newton(tol=1e-12))
     for method in (direct, newton):
-        start(method, problem, t, dt)
+        method, tau = start(method, problem, t, dt)
 
     for _ in range(3):
         direct.update_node_values(t, dt)
