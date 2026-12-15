@@ -58,7 +58,7 @@ class ConstrainedSDCBase(SDCMethod):
         )
 
     def euler_system(self, t, h, rhs):
-        return ConstrainedSDCBase.node_system(t, h, rhs)
+        return ConstrainedSDCBase.node_system(self, t, h, rhs)
 
     def predict_node_value(self, tau, m):
         if self.initial_guess == "spread":
