@@ -440,6 +440,32 @@ def test_f_implicit_differs_from_full_rhs():
     assert not np.allclose(method.f_implicit(u, t)[...], problem.f_diff(u, t)[...])
 
 
+def test_f_impl_at_returns_implicit_part_of_differential_rhs_at_node():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE", "EE")
+
+    t, dt = 0.0, 0.5
+    u0 = problem.u_exact(t)
+    method.u[0] = u0.copy()
+    method.init_node_values(t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert np.array_equal(method.f[m].diff.impl, method.f_impl_at(m))
+
+
+def test_f_expl_at_returns_explicit_part_of_differential_rhs_at_node():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE", "EE")
+
+    t, dt = 0.0, 0.5
+    u0 = problem.u_exact(t)
+    method.u[0] = u0.copy()
+    method.init_node_values(t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert np.array_equal(method.f[m].diff.expl, method.f_expl_at(m))
+
+
 def test_node_system_has_expected_parameters():
     problem = LinearStiffDAE()
     method = make_method(problem, 3, "IE", "EE")

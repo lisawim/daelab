@@ -396,7 +396,7 @@ def test_f_impl_at_returns_differential_rhs_at_node():
     method.init_node_values(t, dt)
 
     for m in range(1, method.num_nodes + 1):
-        assert np.allclose(method.f[m].diff, method.f_impl_at(m), rtol=0.0, atol=1e-14)
+        assert np.array_equal(method.f[m].diff, method.f_impl_at(m))
 
 
 def test_f_expl_at_returns_None():
