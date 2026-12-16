@@ -17,7 +17,10 @@ class SDCMethod(Method):
     the weights, nodes, and coefficient of spectral integration matrix ``Q``
     (representing the coefficients of a collocation method). The ``QD_type``
     indicates the choice of the ``QDelta`` matrix and refers to a certain
-    SDC method.
+    SDC method. The ``initial_guess`` indicates how the
+    provisional solution for the start is obtained. ``node_solver`` defines
+    the solver used to solve the implicit system at each node. If it is not set,
+    the default node solver (set by the problem) is used.
 
     Parameters
     ----------
@@ -48,6 +51,31 @@ class SDCMethod(Method):
         Type of the SDC method.
     node_type : str
         Type of nodes.
+    right_is_node : bool
+        Indicates whether the last collocation node is equal to the end
+        of the time step.
+    nodes : np.1darray
+        Collocation nodes of quadrature rule ``"quad_type"``.
+    weights : np.1darray
+        Weights nodes of quadrature rule ``"quad_type"`` for collocation
+        update.
+    Q : np.ndarray
+        Spectral integration matrix that contains quadrature weights of
+        quadrature rule ``"quad_type"``.
+    coll : Collocation
+        Contains all information of the collocation type.
+    u : NodeList
+        List of states ``"u"``.
+    f : NodeList
+        List of evaluated right-hand sides of states ``"u"``.
+
+    Notes
+    -----
+    ``init_node_values`` is the overall method to initialize the provisional
+    solution at each node. It calls ``predict_node_value`` and
+    ``init_node_rhs`` based on ``INITIAL_GUESSES``. Subclasses can overwrite
+    ``predict_node_value``, ``init_node_rhs``, and ``INITIAL_GUESSES`` to
+    extend the use of ``init_node_values``.
     """
 
     INITIAL_GUESSES = ("spread",)
@@ -236,7 +264,20 @@ class SDCMethod(Method):
         return QDelta
 
     def init_node_values(self, t, dt):
-        """Initializes the values at internal nodes."""
+        """
+        Initializes the provisional solution at the nodes.
+
+        For each node ``m``, the value ``u[m]`` is obtained from
+        ``predict_node_value``, and the corresponding value of the
+        right-hand side ``f[m]`` is set in ``init_node_rhs``.
+
+        Parameters
+        ----------
+        t : float
+            Initial time of the step.
+        dt : float
+            Time step size of the time step.
+        """
 
         self._tau = [t + dt * node for node in self.nodes]
         tau = [t] + self._tau
@@ -249,6 +290,24 @@ class SDCMethod(Method):
             self.init_node_rhs(m, tau[m])
 
     def predict_node_value(self, tau, m):
+        """
+        Sets the value of ``u[m]`` specified by ``initial_guess``. For
+        ``initial_guess = "spread"``, ``u[m]`` is set to the initial
+        condition ``u[0]``.
+
+        Parameters
+        ----------
+        tau : list
+            List of collocation nodes.
+        m : int
+            Index.
+
+        Returns
+        -------
+        Array or PartitionedArray
+            The value at the certain node.
+        """
+
         if self.initial_guess == "spread":
             return self.u[0]
         else:
@@ -258,7 +317,18 @@ class SDCMethod(Method):
             )
 
     def init_node_rhs(self, m, t):
-        """Stores what belongs to ``u[m]`` at time ``t``; default: ``f``."""
+        """
+        Stores what belongs to ``u[m]`` at time ``t``. The default is
+        the evaluation of ``f``.
+
+        Parameters
+        ----------
+        m : int
+            Index in the list.
+        t : float
+            Time of the value.
+        """
+
         self.f[m] = self.eval_f(self.u[m], t)
 
     def compute_defect(self):

@@ -17,7 +17,10 @@ class IMEXSDCMethod(SDCMethod):
     method). While the ``QI_type`` indicates the choice of the ``QDelta_impl``
     matrix and represents the implicit part in a certain SDC method, the
     ``QE_type`` is the choice leading to ``QDelta_expl`` representing the
-    explicit part of the SDC method.
+    explicit part of the SDC method. The ``initial_guess`` indicates how the
+    provisional solution for the start is obtained. ``node_solver`` defines
+    the solver used to solve the implicit system at each node. If it is not set,
+    the default node solver (set by the problem) is used.
 
     Parameters
     ----------
@@ -40,19 +43,6 @@ class IMEXSDCMethod(SDCMethod):
         Type of how the provisional solution is computed to start the iterative
         SDC method. Default is ``"spread"``, i.e., the initial condition
         :math:`u0` is spread to each collocation node.
-
-    Attributes
-    ----------
-    num_nodes : int
-        Number of collocation nodes.
-    quad_type : str
-        Quadrature type.
-    QI_type : str
-        Implicit part of the SDC method.
-    QE_type : str
-        Explicit part of the SDC method.
-    node_type : str
-        Type of nodes.
 
     Notes
     -----
@@ -110,6 +100,28 @@ class IMEXSDCMethod(SDCMethod):
         return self.problem.f_imex(u, t)
 
     def bind(self, problem: DAEProblem):
+        """
+        Creates a copy of the instantiated method, and sets up ``problem``,
+        see also ``Method.bind(self, problem)``. It is checked whether the
+        problem supports an IMEX splitting by retrieving the ``supports_imex``
+        variable.
+
+        Parameters
+        ----------
+        problem : DAEProblem
+            Problem the returned method is set up for.
+
+        Returns
+        -------
+        bound : Method
+            New object of the same type as ``self`` with ``problem`` set and the
+            problem-dependent data created.
+
+        Raises
+        ------
+        TypeError
+            If the problem does not support an IMEX splitting.
+        """
         if not problem.supports_imex:
             raise TypeError(
                 f"{type(self).__name__} requires an IMEX splitting, but "

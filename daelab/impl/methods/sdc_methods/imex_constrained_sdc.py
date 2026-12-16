@@ -43,6 +43,17 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
     node_solver : NodeSolver or None, optional
         Solver for the node systems. If `None`, the problem's
         ``default_node_solver()`` is used.
+
+    Attributes
+    ----------
+    QI_type : str
+        Type of the preconditioner :math:`Q^I_\Delta` for the implicit part.
+    QE_type : str
+        Type of the preconditioner :math:`Q^E_\Delta` for the explicit part.
+    QI : np.ndarray
+        Lower-triangular matrix for implicit part indicated by ``QI_type``.
+    QE : np.ndarray
+        Lower-triangular matrix for explicit part indicated by ``QE_type``.
     """
 
     def __init__(
@@ -70,28 +81,128 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
         self.QE = self.get_QDelta_explicit(QE_type=self.QE_type)
 
     def f_implicit(self, u, t):
-        """Part of ``f`` treated implicitly: the stiff part ``f_I``."""
+        """
+        Part of the differential right-hand side treated implicitly, that
+        is, the stiff part ``f_diff_impl``.
+
+        Parameters
+        ----------
+        u : Array or PartitionedArray
+            Current numerical solution ``u``.
+        t : float
+            Current time.
+
+        Returns
+        -------
+        Array
+            Evaluated implicit part of differential right-hand side.
+        """
         return self.problem.f_diff_impl(u, t)
 
     def f_explicit(self, u, t):
-        """Part of ``f`` treated explicitly: the non-stiff part ``f_E``."""
+        """
+        Part of the differential right-hand side treated explicitly, that
+        is, the stiff part ``f_diff_expl``.
+
+        Parameters
+        ----------
+        u : Array or PartitionedArray
+            Current numerical solution ``u``.
+        t : float
+            Current time.
+
+        Returns
+        -------
+        Array
+            Evaluated explicit part of differential right-hand side.
+        """
         return self.problem.f_diff_expl(u, t)
 
     def jac_f_implicit(self, u, t):
-        """Jacobian blocks of ``f_implicit``."""
+        """
+        Jacobian blocks ``(dy, dz)`` of ``f_implicit``.
+
+        Parameters
+        ----------
+        u : Array or PartitionedArray
+            Current numerical solution ``u``.
+        t : float
+            Current time.
+
+        Returns
+        -------
+        np.ndarray
+            Evaluated Jacobian matrix of ``f_implicit``.
+        """
         return self.problem.jac_f_diff_impl(u, t)
 
     def f_diff_at(self, j):
+        """
+        Evalutes the full differential right-hand side stored at node ``j``.
+
+        Parameters
+        ----------
+        j : int
+            Index of the value to be returned.
+
+        Returns
+        -------
+        Array
+            Evaluated full differential right-hand side at chosen node.
+        """
         return self.f[j].diff.full_rhs
 
     def f_impl_at(self, j):
+        """
+        Evaluates the differential right-hand side treated implicitly
+        stored at node ``j``.
+
+        Parameters
+        ----------
+        j : int
+            Index of the value to be returned.
+
+        Returns
+        -------
+        Array
+            Evaluated implicitly treated differential right-hand side at
+            chosen node.
+        """
         return self.f[j].diff.impl
 
     def f_expl_at(self, j):
+        """
+        Evaluates the differential right-hand side treated explicitly
+        stored at node ``j``.
+
+        Parameters
+        ----------
+        j : int
+            Index of the value to be returned.
+
+        Returns
+        -------
+        Array
+            Evaluated explicitly treated differential right-hand side at
+            chosen node.
+        """
         return self.f[j].diff.expl
 
     def compute_defect(self, dt: float):
-        """Computes the defect term using `Q-Q_delta`."""
+        """
+        Computes the defect term
+        ``(Q-QI) f_diff_impl + (Q-QE) f_diff_expl``.
+
+        Parameters
+        ----------
+        dt : float
+            Time step size.
+
+        Returns
+        -------
+        defect : NodeList
+            For :math:`m=1,..,M`, it returns the defect at :math:`\tau_m`.
+        """
 
         prob = self.problem
 
@@ -107,7 +218,16 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
         return defect
 
     def update_node_values(self, t: float, dt: float):
-        """Updates the node values."""
+        """
+        Updates the node values.
+
+        Parameters
+        ----------
+        t : float
+            Current time.
+        dt : float
+            Time step size of current step.
+        """
 
         tau = [t + dt * node for node in self.nodes]
 
