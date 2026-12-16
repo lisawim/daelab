@@ -32,9 +32,9 @@ class StubMethod(ConstrainedSDC):
         super().init_node_values(t, dt)
         self.calls_init_node_values.append((self.u.copy(), self.f.copy(), t, dt))
 
-    def update_node_values(self, t, dt):
-        super().update_node_values(t, dt)
-        self.calls_update_node_values.append((self.u.copy(), self.f.copy(), t, dt))
+    def update_node_values(self, t, dt, k):
+        super().update_node_values(t, dt, k)
+        self.calls_update_node_values.append((self.u.copy(), self.f.copy(), t, dt, k))
 
     def compute_residual(self, dt):
         residual = super().compute_residual(dt)
@@ -48,7 +48,7 @@ class StubMethod(ConstrainedSDC):
 
 
 def test_init_should_raise_value_error_if_maxiter_is_negative():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
 
     match = "maxiter cannot be negative! Set a positive value."
     with pytest.raises(ValueError, match=match):
@@ -58,7 +58,7 @@ def test_init_should_raise_value_error_if_maxiter_is_negative():
 
 
 def test_method_should_independent_node_lists_for_different_problems():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="LU")
 
     a = TimeStepper(
         problem=DummyImplicitDAE(nvars=(3, 64)), method=sdc, maxiter=1, restol=1e-12
@@ -77,7 +77,7 @@ def test_method_should_independent_node_lists_for_different_problems():
 
 
 def test_method_property():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="LU")
     problem = AnotherDummyImplicitDAE(nvars=(3, 64))
 
     stepper = TimeStepper(problem=problem, method=sdc, maxiter=1, restol=1e-12)
@@ -86,7 +86,7 @@ def test_method_property():
 
 
 def test_problem_property():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
     problem = AnotherDummyImplicitDAE(nvars=(3, 64))
 
     stepper = TimeStepper(problem=problem, method=sdc, maxiter=1, restol=1e-12)
@@ -129,7 +129,7 @@ def test_step_updates_solution_of_index_two_problem_to_desired_accuracy():
         )
 
     assert len(stub.calls_update_node_values) == maxiter
-    u_list, f_list, t, dt = stub.calls_update_node_values[-1]
+    u_list, f_list, t, dt, k = stub.calls_update_node_values[-1]
     u_ex = prob.u_exact(t0 + dt)
     assert np.allclose(u_ex.diff, u_list[-1].diff, rtol=0.0, atol=5e-13)
     assert np.allclose(u_ex.alg, u_list[-1].alg, rtol=0.0, atol=1e-8)
@@ -179,7 +179,7 @@ def test_step_updates_solution_of_index_one_problem_to_desired_accuracy(num_node
         )
 
     assert len(stub.calls_update_node_values) == maxiter
-    u_list, f_list, t, dt = stub.calls_update_node_values[-1]
+    u_list, f_list, t, dt, k = stub.calls_update_node_values[-1]
     u_ex = prob.u_exact(t0 + dt)
     assert np.allclose(u_ex.diff, u_list[-1].diff, rtol=0.0, atol=1e-12)
     assert np.allclose(u_ex.alg, u_list[-1].alg, rtol=0.0, atol=5e-12)

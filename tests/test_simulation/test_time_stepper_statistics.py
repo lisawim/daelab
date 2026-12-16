@@ -30,7 +30,7 @@ class FakeMethod:
     def init_node_values(self, t, dt):
         self.calls.append("init")
 
-    def update_node_values(self, t, dt):
+    def update_node_values(self, t, dt, k):
         self.calls.append("update")
 
     def compute_residual(self, dt):

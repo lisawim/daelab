@@ -113,9 +113,9 @@ def snapshot(node_list):
 
 def converge(method, problem, t, dt, tol, maxiter=300):
     start(method, problem, t, dt)
-    for _ in range(maxiter):
+    for k in range(maxiter):
         before = method.u.as_flat().copy()
-        method.update_node_values(t, dt)
+        method.update_node_values(t, dt, k + 1)
         if np.max(np.abs(method.u.as_flat() - before)) < tol:
             return method
     pytest.fail(f"{type(method).__name__} did not converge.")
@@ -264,7 +264,7 @@ def test_update_passes_expected_system_per_node(QD_type, t=0.0, dt=0.5):
     u_dot_old = snapshot(method.u_dot)
     tau = [t + dt * node for node in method.nodes]
 
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
 
     Q, QD, M = method.Q, method.QD, method.num_nodes
     u0 = np.array(U0)
@@ -305,7 +305,7 @@ def test_each_derivative_solves_its_node_system(make, QD_type, dt=0.01):
     method = make_method(problem, 3, QD_type, node_solver=solver)
     start(method, problem, 0.0, dt)
 
-    method.update_node_values(0.0, dt)
+    method.update_node_values(0.0, dt, 1)
 
     for m, call in enumerate(solver.calls):
         u_dot = method.u_dot[m + 1]
@@ -324,9 +324,9 @@ def test_solver_choice_does_not_change_the_sweep(QD_type, dt=0.01):
     for method in (direct, newton):
         start(method, problem, 0.0, dt)
 
-    for _ in range(3):
-        direct.update_node_values(0.0, dt)
-        newton.update_node_values(0.0, dt)
+    for k in range(3):
+        direct.update_node_values(0.0, dt, k + 1)
+        newton.update_node_values(0.0, dt, k + 1)
         np.testing.assert_allclose(
             newton.u.as_flat(), direct.u.as_flat(), rtol=1e-12, atol=1e-12
         )
@@ -362,7 +362,7 @@ def test_residual_is_large_before_and_small_after_convergence(QD_type, t=0.0, dt
     method = make_method(problem, 3, QD_type)
     start(method, problem, t, dt)
 
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
     first = method.compute_residual(dt)
 
     converge(method, problem, t, dt, TOL[LinearManufacturedDAE])
@@ -376,7 +376,7 @@ def test_compute_residual_is_max_norm_of_F_over_nodes(t=0.0, dt=0.5):
     problem = LinearStiffDAE()
     method = make_method(problem, 3, "IE")
     start(method, problem, t, dt)
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
 
     tau = [t + dt * node for node in method.nodes]
     norms = []
@@ -396,9 +396,9 @@ def test_array_and_semiexplicit_form_give_identical_sweeps(QD_type, t=0.0, dt=0.
     start(a, array_problem, t, dt)
     start(s, semi_problem, t, dt)
 
-    for _ in range(4):
-        a.update_node_values(t, dt)
-        s.update_node_values(t, dt)
+    for k in range(4):
+        a.update_node_values(t, dt, k + 1)
+        s.update_node_values(t, dt, k + 1)
         np.testing.assert_allclose(a.u.as_flat(), s.u.as_flat(), rtol=1e-14, atol=1e-14)
         np.testing.assert_allclose(
             a.u_dot.as_flat(), s.u_dot.as_flat(), rtol=1e-14, atol=1e-14

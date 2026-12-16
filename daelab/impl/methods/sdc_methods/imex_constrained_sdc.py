@@ -34,8 +34,8 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
         Number of collocation nodes.
     quad_type : str
         Quadrature type.
-    QI_type : str
-        Type of the :math:`Q^I_\Delta` matrix (implicit part).
+    QD_type : str
+        Type of the :math:`Q_\Delta` matrix (implicit part).
     QE_type : str
         Type of the :math:`Q^E_\Delta` matrix (explicit part).
     node_type : str, optional
@@ -46,12 +46,12 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
 
     Attributes
     ----------
-    QI_type : str
-        Type of the preconditioner :math:`Q^I_\Delta` for the implicit part.
+    QD_type : str
+        Type of the preconditioner :math:`Q_\Delta` for the implicit part.
     QE_type : str
         Type of the preconditioner :math:`Q^E_\Delta` for the explicit part.
-    QI : np.ndarray
-        Lower-triangular matrix for implicit part indicated by ``QI_type``.
+    QD : np.ndarray
+        Lower-triangular matrix for implicit part indicated by ``QD_type``.
     QE : np.ndarray
         Lower-triangular matrix for explicit part indicated by ``QE_type``.
     """
@@ -60,7 +60,7 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
         self,
         num_nodes: int,
         quad_type: str,
-        QI_type: str,
+        QD_type: str,
         QE_type: str,
         node_type: str = "LEGENDRE",
         node_solver=None,
@@ -69,16 +69,12 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
+            QD_type=QD_type,
+            QE_type=QE_type,
             node_type=node_type,
             node_solver=node_solver,
             initial_guess=initial_guess,
         )
-
-        self.QI_type = QI_type
-        self.QE_type = QE_type
-
-        self.QI = self.get_QDelta_implicit(QI_type=self.QI_type)
-        self.QE = self.get_QDelta_explicit(QE_type=self.QE_type)
 
     def f_implicit(self, u, t):
         """
@@ -191,7 +187,7 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
     def compute_defect(self, dt: float):
         """
         Computes the defect term
-        ``(Q-QI) f_diff_impl + (Q-QE) f_diff_expl``.
+        ``(Q-QD) f_diff_impl + (Q-QE) f_diff_expl``.
 
         Parameters
         ----------
@@ -211,13 +207,13 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
             for j in range(self.num_nodes):
                 fj = self.f[j + 1].diff
                 defect[m].diff[:] += (
-                    dt * (self.Q[m, j] - self.QI[m, j]) * fj.impl[:]
+                    dt * (self.Q[m, j] - self.QD[m, j]) * fj.impl[:]
                     + dt * (self.Q[m, j] - self.QE[m, j]) * fj.expl[:]
                 )
 
         return defect
 
-    def update_node_values(self, t: float, dt: float):
+    def update_node_values(self, t: float, dt: float, k: int):
         """
         Updates the node values.
 
@@ -231,6 +227,8 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
 
         tau = [t + dt * node for node in self.nodes]
 
+        self.variable_QDelta_coefficients(k=k)
+
         defect = self.compute_defect(dt)
         for m in range(self.num_nodes):
             defect[m].diff[:] += self.u[0].diff[:]
@@ -240,10 +238,10 @@ class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
             for j in range(m):
                 fj = self.f[j + 1].diff
                 rhs.diff[:] += dt * (
-                    self.QI[m, j] * fj.impl[:] + self.QE[m, j] * fj.expl[:]
+                    self.QD[m, j] * fj.impl[:] + self.QE[m, j] * fj.expl[:]
                 )
 
-            system = self.node_system(tau[m], dt * self.QI[m, m], rhs)
+            system = self.node_system(tau[m], dt * self.QD[m, m], rhs)
             self.u[m + 1] = self.node_solver.solve(system, self.u[m + 1])
 
             self.f[m + 1] = self.eval_f(self.u[m + 1], tau[m])

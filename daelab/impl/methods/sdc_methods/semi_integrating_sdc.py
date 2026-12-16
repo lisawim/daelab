@@ -153,7 +153,7 @@ class SemiIntegratingSDC(ConstrainedSDC):
             s_diff=alpha,
         )
 
-    def update_node_values(self, t: float, dt: float):
+    def update_node_values(self, t: float, dt: float, k: int):
         """
         Updates the node values.
 
@@ -168,6 +168,8 @@ class SemiIntegratingSDC(ConstrainedSDC):
         prob = self.problem
 
         tau = [t + dt * node for node in self.nodes]
+
+        self.variable_QDelta_coefficients(k=k)
 
         y_bases = self.compute_defect(dt)
         for m in range(self.num_nodes):

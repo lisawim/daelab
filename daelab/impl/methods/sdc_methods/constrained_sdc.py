@@ -340,13 +340,11 @@ class ConstrainedSDC(ConstrainedSDCBase):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
+            QD_type=QD_type,
             node_type=node_type,
             node_solver=node_solver,
             initial_guess=initial_guess,
         )
-
-        self.QD_type = QD_type
-        self.QD = self.get_QDelta(QD_type=self.QD_type)
 
     def compute_defect(self, dt: float):
         r"""
@@ -375,7 +373,7 @@ class ConstrainedSDC(ConstrainedSDCBase):
 
         return defect
 
-    def update_node_values(self, t: float, dt: float):
+    def update_node_values(self, t: float, dt: float, k: int):
         """
         Updates the node values.
 
@@ -390,6 +388,8 @@ class ConstrainedSDC(ConstrainedSDCBase):
         prob = self.problem
 
         tau = [t + dt * node for node in self.nodes]
+
+        self.variable_QDelta_coefficients(k=k)
 
         defect = self.compute_defect(dt)
         for m in range(self.num_nodes):

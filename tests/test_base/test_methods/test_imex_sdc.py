@@ -30,15 +30,29 @@ class SplitProblem(IMEXSplitting, SemiexplicitDAEProblem):
         return g
 
 
+def imex(
+    num_nodes=3,
+    quad_type="RADAU-RIGHT",
+    QD_type="IE",
+    QE_type="EE",
+    node_type="LEGENDRE",
+    **kwargs,
+):
+    return IMEXSDCMethod(
+        num_nodes=num_nodes,
+        quad_type=quad_type,
+        QD_type=QD_type,
+        QE_type=QE_type,
+        node_type=node_type,
+        **kwargs,
+    )
+
+
 def test_attributes_are_initialized_correctly():
     num_nodes = 3
     quad_type = "RADAU-RIGHT"
     node_type = "CHEBY-1"
-    imex_sdc = IMEXSDCMethod(
-        num_nodes=num_nodes,
-        quad_type=quad_type,
-        node_type=node_type,
-    )
+    imex_sdc = imex(num_nodes=num_nodes, quad_type=quad_type, node_type=node_type)
 
     assert imex_sdc.num_nodes == num_nodes
     assert imex_sdc.quad_type == quad_type
@@ -48,7 +62,7 @@ def test_attributes_are_initialized_correctly():
 
 
 def test_bind_should_return_independent_copies_if_supports_imex_is_True():
-    method = IMEXSDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = imex()
     prob_a = LinearStiffDAE()
     prob_b = SplitProblem()
 
@@ -61,7 +75,7 @@ def test_bind_should_return_independent_copies_if_supports_imex_is_True():
 
 
 def test_bind_should_raise_type_error_if_problem_does_not_support_imex():
-    method = IMEXSDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = imex()
     prob = LinearManufacturedDAE()
 
     assert not prob.supports_imex
@@ -72,7 +86,7 @@ def test_bind_should_raise_type_error_if_problem_does_not_support_imex():
 
 
 def test_dtype_f_is_imex_type_of_problem():
-    method = IMEXSDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = imex()
     prob = LinearStiffDAE()
 
     imex_sdc = method.bind(problem=prob)
@@ -81,7 +95,7 @@ def test_dtype_f_is_imex_type_of_problem():
 
 
 def test_eval_f_returns_split_rhs():
-    method = IMEXSDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = imex()
     prob = LinearStiffDAE()
 
     imex_sdc = method.bind(problem=prob)
@@ -97,7 +111,7 @@ def test_eval_f_returns_split_rhs():
 
 
 def test_init_node_values_stores_imex_rhs():
-    method = IMEXSDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = imex()
     prob = LinearStiffDAE()
 
     imex_sdc = method.bind(problem=prob)

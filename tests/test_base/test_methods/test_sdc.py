@@ -15,9 +15,21 @@ class MockMethod:
         self.right_is_node = True
 
 
-def make_method(num_nodes=3, initial_guess="spread"):
+def make_method(
+    num_nodes=3,
+    quad_type="RADAU-RIGHT",
+    QD_type="LU",
+    node_type="LEGENDRE",
+    initial_guess="spread",
+    **kwargs,
+):
     return SDCMethod(
-        num_nodes=num_nodes, quad_type="RADAU-RIGHT", initial_guess=initial_guess
+        num_nodes=num_nodes,
+        quad_type=quad_type,
+        QD_type=QD_type,
+        node_type=node_type,
+        initial_guess=initial_guess,
+        **kwargs,
     )
 
 
@@ -25,7 +37,7 @@ def test_attributes_are_initialized_correctly():
     num_nodes = 3
     quad_type = "RADAU-RIGHT"
     node_type = "CHEBY-1"
-    sdc = SDCMethod(
+    sdc = make_method(
         num_nodes=num_nodes,
         quad_type=quad_type,
         node_type=node_type,
@@ -48,14 +60,14 @@ def test_init_raises_value_error_if_initial_guess_is_not_known():
 def test_init_raises_value_error_if_quad_type_is_not_radau_right():
     match = "Use 'RADAU-RIGHT'. Other quadrature types cannot be used yet."
     with pytest.raises(ValueError, match=match):
-        SDCMethod(num_nodes=3, quad_type="LOBATTO")
+        make_method(num_nodes=3, quad_type="LOBATTO")
 
 
 def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
     problem = LinearAscherPetzoldDAE()
 
     num_nodes = 3
-    sdc = make_method(num_nodes)
+    sdc = make_method(num_nodes=num_nodes)
 
     sdc.setup(problem=problem)
 
@@ -72,12 +84,12 @@ def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
 def test_should_raise_value_error_if_num_nodes_is_less_than_two():
     err_msg_match = "num_nodes must be greater than or equal to two!"
     with pytest.raises(ValueError, match=err_msg_match):
-        make_method(1)
+        make_method(num_nodes=1)
 
 
 def test_generate_coefficients_should_return_arrays_of_size_num_nodes():
     num_nodes = 2
-    sdc = make_method(num_nodes)
+    sdc = make_method(num_nodes=num_nodes)
     nodes, weights, Q, coll = sdc._generate_coefficients()
 
     assert isinstance(nodes, np.ndarray)

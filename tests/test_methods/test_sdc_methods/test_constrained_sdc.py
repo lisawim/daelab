@@ -124,8 +124,8 @@ def start(method, problem, t, dt):
 
 
 def test_init_passes_parameters_to_method():
-    kwargs = {"num_nodes": 4, "quad_type": "RADAU-RIGHT"}
-    sdc_c, sdc = ConstrainedSDC(QD_type="IE", **kwargs), SDCMethod(**kwargs)
+    kwargs = {"num_nodes": 4, "quad_type": "RADAU-RIGHT", "QD_type": "IE"}
+    sdc_c, sdc = ConstrainedSDC(**kwargs), SDCMethod(**kwargs)
 
     assert isinstance(sdc_c, SDCMethod)
     assert sdc_c.num_nodes == 4
@@ -269,8 +269,8 @@ def test_update_node_values_correctly_updates_values_at_nodes_for_index_one_prob
     sdc_c.u[0] = problem.u_exact(t)
     sdc_c.init_node_values(t, dt)
 
-    for _ in range(2 * num_nodes):
-        sdc_c.update_node_values(t, dt)
+    for k in range(2 * num_nodes):
+        sdc_c.update_node_values(t, dt, k + 1)
 
     u = sdc_c.u
 
@@ -293,8 +293,8 @@ def test_update_node_values_correctly_updates_values_at_nodes_for_index_two_prob
     sdc_c.u[0] = problem.u_exact(t)
     sdc_c.init_node_values(t, dt)
 
-    for _ in range(12):
-        sdc_c.update_node_values(t, dt)
+    for k in range(12):
+        sdc_c.update_node_values(t, dt, k + 1)
 
     u = sdc_c.u
 
@@ -315,15 +315,15 @@ def test_update_node_values_decreases_residual_down_to_collocation_solution(
     sdc_c.init_node_values(t, dt)
 
     res = []
-    for _ in range(12):
-        sdc_c.update_node_values(t, dt)
+    for k in range(12):
+        sdc_c.update_node_values(t, dt, k + 1)
         res.append(float(sdc_c.compute_residual(dt)))
 
     assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:], strict=False))
     assert res[-1] < 1e-13
 
     u_converged = snapshot(sdc_c.u)
-    sdc_c.update_node_values(t, dt)
+    sdc_c.update_node_values(t, dt, 13)
     for node, values in zip(sdc_c.u, u_converged, strict=False):
         assert np.allclose(node.flat(), values, rtol=0.0, atol=1e-14)
 
@@ -468,7 +468,7 @@ def test_update_passes_expected_system_per_node(QD_type, t=0.0, dt=0.5):
         method.f[j][:] = ((F_OLD,), (0.0,))
     tau = [t + dt * node for node in method.nodes]
 
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
 
     Q, QD, M = method.Q, method.QD, method.num_nodes
     assert len(solver.calls) == M, "Solver must be called once per node."
@@ -503,7 +503,7 @@ def test_each_node_value_solves_its_node_system(QD_type, t=0.0, dt=0.01):
     method = make_method(problem, 3, QD_type, node_solver=solver)
     method, tau = start(method, problem, t, dt)
 
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
 
     for m, call in enumerate(solver.calls):
         np.testing.assert_allclose(method.u[m + 1].flat(), call["result"].flat())
@@ -520,9 +520,9 @@ def test_solver_choice_does_not_change_the_sweep(QD_type, t=0.0, dt=0.01):
     for method in (direct, newton):
         method, tau = start(method, problem, t, dt)
 
-    for _ in range(3):
-        direct.update_node_values(t, dt)
-        newton.update_node_values(t, dt)
+    for k in range(3):
+        direct.update_node_values(t, dt, k + 1)
+        newton.update_node_values(t, dt, k + 1)
         np.testing.assert_allclose(
             newton.u.as_flat(), direct.u.as_flat(), rtol=1e-12, atol=1e-12
         )
