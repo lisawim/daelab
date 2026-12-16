@@ -12,7 +12,10 @@ from daelab.impl.base.node_solvers.node_solvers import (
 from daelab.impl.base.nodesystems.semiexplicit_node_system import (
     SemiexplicitNodeSystem,
 )
-from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
+from daelab.impl.methods.sdc_methods.constrained_sdc import (
+    ConstrainedSDCBase,
+    ConstrainedSDC,
+)
 from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
 from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
 from daelab.impl.problems.linear_stiff_dae import LinearStiffDAE
@@ -117,6 +120,7 @@ def random_u(problem, seed):
 def start(method, problem, t, dt):
     method.u[0] = problem.u_exact(t)
     method.init_node_values(t, dt)
+    return method, [t] + [t + dt * node for node in method.nodes]
 
 
 def test_init_passes_parameters_to_method():
@@ -127,6 +131,60 @@ def test_init_passes_parameters_to_method():
     assert sdc_c.num_nodes == 4
     assert np.array_equal(sdc_c.nodes, sdc.nodes)
     assert np.array_equal(sdc_c.Q, sdc.Q)
+
+
+def test_initial_guess_per_class():
+    assert ConstrainedSDCBase.INITIAL_GUESSES == ("spread", "impl_euler", "expl_euler")
+    assert ConstrainedSDCBase.INITIAL_GUESSES == ConstrainedSDC.INITIAL_GUESSES
+
+
+def test_default_initial_guess_is_spread():
+    sdc_c = ConstrainedSDC(3, "RADAU-RIGHT", "IE")
+    assert sdc_c.initial_guess == "spread"
+
+
+def test_unknown_initial_guess_raises_value_error():
+    match = "Unknown initial guess"
+    with pytest.raises(ValueError, match=match):
+        ConstrainedSDC(3, "RADAU-RIGHT", "IE", initial_guess="runge_kutta")
+
+
+def test_implicit_euler_steps():
+    t, dt = 0.0, 0.01
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "LU", initial_guess="impl_euler")
+    method, tau = start(method, problem, t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        h = tau[m] - tau[m - 1]
+        u, u_prev = method.u[m], method.u[m - 1]
+        lhs = u.diff[...] - h * problem.f_diff(u, tau[m])[...]
+        np.testing.assert_allclose(lhs, u_prev.diff[...], atol=1e-12)
+        np.testing.assert_allclose(problem.f_alg(u, tau[m])[...], 0.0, atol=1e-12)
+
+
+def test_explicit_euler_steps():
+    t, dt = 0.0, 0.01
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "LU", initial_guess="expl_euler")
+    method, tau = start(method, problem, t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        h = tau[m] - tau[m - 1]
+        u, u_prev = method.u[m], method.u[m - 1]
+        expected = u_prev.diff[...] + h * problem.f_diff(u_prev, tau[m - 1])[...]
+        np.testing.assert_allclose(expected, u.diff[...], atol=1e-12)
+        np.testing.assert_allclose(problem.f_alg(u, tau[m])[...], 0.0, atol=1e-12)
+
+
+@pytest.mark.parametrize("guess", ["impl_euler", "expl_euler"])
+def test_initial_value_is_not_changed(guess):
+    t, dt = 0.0, 0.01
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "LU", initial_guess=guess)
+    method, tau = start(method, problem, t, dt)
+
+    np.testing.assert_array_equal(method.u[0].flat(), problem.u_exact(t).flat())
 
 
 @pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
@@ -320,6 +378,40 @@ def test_f_implicit_is_full_differential_rhs():
         np.testing.assert_allclose(block, ref)
 
 
+def test_f_explicit_is_None():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+    u, t = random_u(problem, 0), 0.3
+
+    assert method.f_explicit(u, t) is None
+
+
+def test_f_impl_at_returns_differential_rhs_at_node():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+
+    t, dt = 0.0, 0.5
+    u0 = problem.u_exact(t)
+    method.u[0] = u0.copy()
+    method.init_node_values(t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert np.array_equal(method.f[m].diff, method.f_impl_at(m))
+
+
+def test_f_expl_at_returns_None():
+    problem = LinearStiffDAE()
+    method = make_method(problem, 3, "IE")
+
+    t, dt = 0.0, 0.5
+    u0 = problem.u_exact(t)
+    method.u[0] = u0.copy()
+    method.init_node_values(t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert method.f_expl_at(m) is None
+
+
 def test_node_system_has_expected_parameters():
     problem = LinearStiffDAE()
     method = make_method(problem, 3, "IE")
@@ -409,7 +501,7 @@ def test_each_node_value_solves_its_node_system(QD_type, t=0.0, dt=0.01):
     problem = LinearStiffDAE()
     solver = RecordingSolver(inner=LinearDirectSolve())
     method = make_method(problem, 3, QD_type, node_solver=solver)
-    start(method, problem, t, dt)
+    method, tau = start(method, problem, t, dt)
 
     method.update_node_values(t, dt)
 
@@ -426,7 +518,7 @@ def test_solver_choice_does_not_change_the_sweep(QD_type, t=0.0, dt=0.01):
     direct = make_method(problem, 3, QD_type, node_solver=LinearDirectSolve())
     newton = make_method(problem, 3, QD_type, node_solver=Newton(tol=1e-12))
     for method in (direct, newton):
-        start(method, problem, t, dt)
+        method, tau = start(method, problem, t, dt)
 
     for _ in range(3):
         direct.update_node_values(t, dt)

@@ -9,6 +9,7 @@ from daelab.impl.base.node_solvers.node_solvers import (
 from daelab.impl.base.nodesystems.semiexplicit_node_system import (
     SemiexplicitNodeSystem,
 )
+from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDCBase
 from daelab.impl.methods.sdc_methods.semi_integrating_sdc import SemiIntegratingSDC
 from daelab.impl.problems.linear_manufactured_dae import LinearManufacturedDAE
 from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
@@ -46,6 +47,12 @@ def random_u(problem, seed):
 def snapshot(node_list):
     """Independent copy of all node values (flat() may return a view)."""
     return [node.flat().copy() for node in node_list]
+
+
+def start(method, problem, t, dt):
+    method.u[0] = problem.u_exact(t)
+    method.init_node_values(t, dt)
+    return method, [t] + [t + dt * node for node in method.nodes]
 
 
 class RecordingSolver(NodeSolver):
@@ -108,11 +115,6 @@ class ConstantRhsProblem:
         return self.solver
 
 
-def start(method, problem, t, dt):
-    method.u[0] = problem.u_exact(t)
-    method.init_node_values(t, dt)
-
-
 def test_init_passes_parameters_to_method():
     num_nodes = 4
     QD_type = "LU"
@@ -121,6 +123,58 @@ def test_init_passes_parameters_to_method():
     assert isinstance(sdc, SemiIntegratingSDC)
     assert sdc.num_nodes == num_nodes
     assert sdc.QD_type == QD_type
+
+
+def test_initial_guess_per_class():
+    assert ConstrainedSDCBase.INITIAL_GUESSES == ("spread", "impl_euler", "expl_euler")
+    assert ConstrainedSDCBase.INITIAL_GUESSES == SemiIntegratingSDC.INITIAL_GUESSES
+
+
+def test_si_sdc_derivative_guesses():
+    assert SemiIntegratingSDC.DERIVATIVE_GUESSES == ("zero", "rhs")
+    si_sdc = SemiIntegratingSDC(3, "RADAU-RIGHT", "IE")
+    assert si_sdc.derivative_guess == "zero"
+
+
+def test_si_sdc_default_initial_guess_is_spread():
+    si_sdc = SemiIntegratingSDC(3, "RADAU-RIGHT", "IE")
+    assert si_sdc.initial_guess == "spread"
+
+
+def test_unknown_initial_guess_raises_value_error():
+    match = "Unknown initial guess"
+    with pytest.raises(ValueError, match=match):
+        SemiIntegratingSDC(3, "RADAU-RIGHT", "IE", initial_guess="runge_kutta")
+
+
+def test_unknown_derivative_guess_raises_value_error():
+    match = "Unknown derivative guess"
+    with pytest.raises(ValueError, match=match):
+        SemiIntegratingSDC(3, "RADAU-RIGHT", "IE", derivative_guess="one")
+
+
+def test_si_sdc_initializes_derivatives_with_zero(problem_index_one):
+    t, dt = 0.0, 0.5
+    method = make_method(3, "IE", problem=problem_index_one, derivative_guess="zero")
+
+    method, _ = start(method, problem_index_one, t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert np.all(method.f[m].flat() == 0.0)
+
+
+def test_si_sdc_zero_derivatives_keep_the_states(problem_index_one):
+    t, dt = 0.0, 0.5
+    method_zero = make_method(
+        3, "IE", problem=problem_index_one, derivative_guess="zero"
+    )
+    method_rhs = make_method(3, "IE", problem=problem_index_one, derivative_guess="rhs")
+
+    zero, _ = start(method_zero, problem_index_one, t, dt)
+    rhs, _ = start(method_rhs, problem_index_one, t, dt)
+
+    for m in range(1, zero.num_nodes + 1):
+        assert np.array_equal(zero.u[m].flat(), rhs.u[m].flat())
 
 
 @pytest.mark.parametrize("num_nodes", [3, 4, 5])
@@ -357,7 +411,7 @@ def test_each_node_value_solves_its_node_system(
     method = make_method(
         3, QD_type=QD_type, problem=problem_index_one, node_solver=solver
     )
-    start(method, problem_index_one, t, dt)
+    method, tau = start(method, problem_index_one, t, dt)
 
     method.update_node_values(t, dt)
 

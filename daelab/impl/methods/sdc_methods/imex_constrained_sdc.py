@@ -1,13 +1,9 @@
-import numpy as np
-
 from daelab.impl.base.datatypes.node_list import NodeList
 from daelab.impl.base.methods.imex_sdc import IMEXSDCMethod
-from daelab.impl.base.nodesystems.semiexplicit_node_system import (
-    SemiexplicitNodeSystem,
-)
+from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDCBase
 
 
-class IMEXConstrainedSDC(IMEXSDCMethod):
+class IMEXConstrainedSDC(ConstrainedSDCBase, IMEXSDCMethod):
     r"""
     Constrained SDC with IMEX splitting :math:`f = f_I + f_E` for semi-explicit
     DAEs.
@@ -47,6 +43,17 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
     node_solver : NodeSolver or None, optional
         Solver for the node systems. If `None`, the problem's
         ``default_node_solver()`` is used.
+
+    Attributes
+    ----------
+    QI_type : str
+        Type of the preconditioner :math:`Q^I_\Delta` for the implicit part.
+    QE_type : str
+        Type of the preconditioner :math:`Q^E_\Delta` for the explicit part.
+    QI : np.ndarray
+        Lower-triangular matrix for implicit part indicated by ``QI_type``.
+    QE : np.ndarray
+        Lower-triangular matrix for explicit part indicated by ``QE_type``.
     """
 
     def __init__(
@@ -57,12 +64,14 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
         QE_type: str,
         node_type: str = "LEGENDRE",
         node_solver=None,
+        initial_guess: str = "spread",
     ):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
             node_type=node_type,
             node_solver=node_solver,
+            initial_guess=initial_guess,
         )
 
         self.QI_type = QI_type
@@ -72,43 +81,128 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
         self.QE = self.get_QDelta_explicit(QE_type=self.QE_type)
 
     def f_implicit(self, u, t):
-        """Part of ``f`` treated implicitly: the stiff part ``f_I``."""
-        return self.problem.f_diff_impl(u, t)
-
-    def jac_f_implicit(self, u, t):
-        """Jacobian blocks of ``f_implicit``."""
-        return self.problem.jac_f_diff_impl(u, t)
-
-    def node_system(self, t, alpha, rhs):
         """
-        System ``Y - alpha f_I(Y, Z, t) = rhs.diff``, ``g(Y, Z, t) = 0``.
+        Part of the differential right-hand side treated implicitly, that
+        is, the stiff part ``f_diff_impl``.
 
         Parameters
         ----------
+        u : Array or PartitionedArray
+            Current numerical solution ``u``.
         t : float
-            Time at the node.
-        alpha : float
-            ``dt * QI[m, m]``.
-        rhs : SemiexplicitArray
-            Known part ``y_base`` in ``rhs.diff``.
+            Current time.
 
         Returns
         -------
-        SemiexplicitNodeSystem
-            The system in the unknowns ``(Y, Z)``.
+        Array
+            Evaluated implicit part of differential right-hand side.
         """
+        return self.problem.f_diff_impl(u, t)
 
-        return SemiexplicitNodeSystem(
-            self.problem,
-            t,
-            self.f_implicit,
-            self.jac_f_implicit,
-            rhs=rhs,
-            c=alpha,
-        )
+    def f_explicit(self, u, t):
+        """
+        Part of the differential right-hand side treated explicitly, that
+        is, the stiff part ``f_diff_expl``.
+
+        Parameters
+        ----------
+        u : Array or PartitionedArray
+            Current numerical solution ``u``.
+        t : float
+            Current time.
+
+        Returns
+        -------
+        Array
+            Evaluated explicit part of differential right-hand side.
+        """
+        return self.problem.f_diff_expl(u, t)
+
+    def jac_f_implicit(self, u, t):
+        """
+        Jacobian blocks ``(dy, dz)`` of ``f_implicit``.
+
+        Parameters
+        ----------
+        u : Array or PartitionedArray
+            Current numerical solution ``u``.
+        t : float
+            Current time.
+
+        Returns
+        -------
+        np.ndarray
+            Evaluated Jacobian matrix of ``f_implicit``.
+        """
+        return self.problem.jac_f_diff_impl(u, t)
+
+    def f_diff_at(self, j):
+        """
+        Evalutes the full differential right-hand side stored at node ``j``.
+
+        Parameters
+        ----------
+        j : int
+            Index of the value to be returned.
+
+        Returns
+        -------
+        Array
+            Evaluated full differential right-hand side at chosen node.
+        """
+        return self.f[j].diff.full_rhs
+
+    def f_impl_at(self, j):
+        """
+        Evaluates the differential right-hand side treated implicitly
+        stored at node ``j``.
+
+        Parameters
+        ----------
+        j : int
+            Index of the value to be returned.
+
+        Returns
+        -------
+        Array
+            Evaluated implicitly treated differential right-hand side at
+            chosen node.
+        """
+        return self.f[j].diff.impl
+
+    def f_expl_at(self, j):
+        """
+        Evaluates the differential right-hand side treated explicitly
+        stored at node ``j``.
+
+        Parameters
+        ----------
+        j : int
+            Index of the value to be returned.
+
+        Returns
+        -------
+        Array
+            Evaluated explicitly treated differential right-hand side at
+            chosen node.
+        """
+        return self.f[j].diff.expl
 
     def compute_defect(self, dt: float):
-        """Computes the defect term using `Q-Q_delta`."""
+        """
+        Computes the defect term
+        ``(Q-QI) f_diff_impl + (Q-QE) f_diff_expl``.
+
+        Parameters
+        ----------
+        dt : float
+            Time step size.
+
+        Returns
+        -------
+        defect : NodeList
+            For :math:`m=1,..,M`, it returns the defect at :math:`\tau_m`.
+        """
 
         prob = self.problem
 
@@ -124,7 +218,16 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
         return defect
 
     def update_node_values(self, t: float, dt: float):
-        """Updates the node values."""
+        """
+        Updates the node values.
+
+        Parameters
+        ----------
+        t : float
+            Current time.
+        dt : float
+            Time step size of current step.
+        """
 
         tau = [t + dt * node for node in self.nodes]
 
@@ -144,19 +247,3 @@ class IMEXConstrainedSDC(IMEXSDCMethod):
             self.u[m + 1] = self.node_solver.solve(system, self.u[m + 1])
 
             self.f[m + 1] = self.eval_f(self.u[m + 1], tau[m])
-
-    def compute_residual(self, dt):
-        """Computes the residual."""
-        prob = self.problem
-
-        res_norm = []
-        res = NodeList(prob.dtype_u, prob.init, self.num_nodes - 1)
-        for m in range(self.num_nodes):
-            res[m].diff[:] += self.u[0].diff[:] - self.u[m + 1].diff[:]
-            for j in range(self.num_nodes):
-                res[m].diff[:] += dt * self.Q[m, j] * self.f[j + 1].diff.full_rhs[:]
-
-            res_norm.append(np.max(np.abs(res[m].diff[:])))
-
-        residual = max(res_norm)
-        return residual

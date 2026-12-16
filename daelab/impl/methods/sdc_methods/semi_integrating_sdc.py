@@ -11,19 +11,19 @@ class SemiIntegratingSDC(ConstrainedSDC):
     Semi-integrating SDC for semi-explicit DAEs.
 
     At each node, the unknowns of the system are the derivatives of the
-    differential variable :math:`Y'_m` and the algebraic variable :math:`Z_m`
+    differential variable :math:`Y_m'` and the algebraic variable :math:`Z_m`
     itself. The differential states are obtained by spectral integration
 
     .. math::
-        y_m = y_0 + \Delta t \sum_j q_{mj} Y'_j .
+        y_m = y_0 + \Delta t \sum_j q_{mj} Y_j' .
 
     At node :math:`\tau_m`, the system
 
     .. math::
-        Y'_m - f(y_\mathrm{base} + \alpha Y'_m, Z_m, \tau_m) = 0, \qquad
-        g(y_\mathrm{base} + \alpha Y'_m, Z_m, \tau_m) = 0
+        Y_m' - f(y_\mathrm{base} + \alpha Y_m', Z_m, \tau_m) = 0, \qquad
+        g(y_\mathrm{base} + \alpha Y_m', Z_m, \tau_m) = 0
 
-    is solved for :math:`(Y'_m, Z_m)`, :math:`\alpha = \Delta t Q^\Delta_{mm}`.
+    is solved for :math:`(Y_m', Z_m)`, :math:`\alpha = \Delta t Q^\Delta_{mm}`.
     The vector :math:`y_\mathrm{base}` denotes the spectral deferred correction
     formula
 
@@ -34,30 +34,100 @@ class SemiIntegratingSDC(ConstrainedSDC):
             &+ \Delta t \sum_j (Q_{mj} - Q^\Delta_{mj}) Y'^{k}_j .
         \end{aligned}
 
+    Parameters
+    ----------
+    num_nodes : int
+        Number of collocation nodes.
+    quad_type : str
+        Quadrature type.
+    QD_type : str
+        Type of the method. The type refers to the choice of the ``QDelta``
+        matrix leading to an SDC scheme.
+    node_type : str
+        Type of nodes. Default is ``"LEGENDRE".``
+    node_solver : NodeSolver or None, optional
+        Solver for the implicit systems at the nodes. If `None`, the
+        problem's ``default_node_solver()`` is used.
+    initial_guess : str, optional
+        Type of how the provisional solution is computed to start the iterative
+        SDC method. Default is ``"spread"``, i.e., the initial condition
+        :math:`u0` is spread to each collocation node.
+    derivative_guess : str, optional
+        Type of how the provisional derivative is computed. Default is
+        ``"zero"``, i.e., the derivative at every node is initialized as zero.
+
+    Attributes
+    ----------
+    derivative_guess : str
+        The type of guess for provisional derivative.
+
     Notes
     -----
-    - In ``self.f[m + 1].diff[:]``, the unknowns :math:`Y'm` are stored, and
+    - In ``self.f[m + 1].diff[:]``, the unknowns :math:`Y_m'` are stored, and
       ``self.f[m + 1].alg[:]`` is not used.
     - The array ``self.u[m + 1]`` stores :math:`(y_m, Z_m)`.
+    - The initial guesses of `ConstrainedSDCBase` compute the states
+      :math:`u_m`, and the derivatives start with :math:`Y_m' = 0`.
+
+    Derivative guesses
+    ------------------
+    - ``"zero"``: Every ``f[m]`` is initialized with zero.
+    - ``"rhs"``: The derivatives :math:`Y_m'` are initialized with the
+      right-hand side of the differential equation, i.e.,
+      :math:`Y_m' = f(u_m, \tau_m)`.
     """
 
-    def init_node_values(self, t: float, dt: float):
-        """
-        Initializes the values at internal nodes. In `f`, the derivative of `u`
-        is stored.
-        """
+    DERIVATIVE_GUESSES = ("zero", "rhs")
 
-        self._tau = [t + dt * node for node in self.nodes]
-        self.f[0][...] = 0.0
+    def __init__(
+        self,
+        num_nodes: int,
+        quad_type: str,
+        QD_type: str,
+        node_type: str = "LEGENDRE",
+        node_solver=None,
+        initial_guess: str = "spread",
+        derivative_guess: str = "zero",
+    ):
+        """Initialization routine."""
+        super().__init__(
+            num_nodes=num_nodes,
+            quad_type=quad_type,
+            QD_type=QD_type,
+            node_type=node_type,
+            node_solver=node_solver,
+            initial_guess=initial_guess,
+        )
 
-        # Initialization of provisional solution by spreading it to each node
-        for m in range(1, self.num_nodes + 1):
-            self.u[m] = self.u[0]
+        if derivative_guess not in self.DERIVATIVE_GUESSES:
+            raise ValueError(
+                f"Unknown derivative guess {derivative_guess!r}; "
+                f"choose one of {self.DERIVATIVE_GUESSES}."
+            )
+        self.derivative_guess = derivative_guess
+
+    def init_node_rhs(self, m, t):
+        """
+        Stores what belongs to ``u[m]`` at time ``t``. If
+        ``derivative_guess = "rhs"``, the method of the parent class is called.
+        Otherwise, the derivatives are initialized with zero.
+
+        Parameters
+        ----------
+        m : int
+            Index in the list.
+        t : float
+            Time of the value.
+        """
+        if self.derivative_guess == "rhs":
+            super().init_node_rhs(m, t)
+        else:
             self.f[m][...] = 0.0
 
     def node_system(self, t, alpha, y_base):
         """
-        System ``Y - alpha f(Y, Z, t) = rhs.diff``, ``g(Y, Z, t) = 0``.
+        System ``Y' - f(y_base + alpha Y', Z, t) = 0``,
+        ``g(y_base + alpha Y', Z, t) = 0`` in the unknowns ``(Y', Z)``.
 
         Parameters
         ----------
@@ -66,12 +136,12 @@ class SemiIntegratingSDC(ConstrainedSDC):
         alpha : float
             ``dt * QD[m, m]``.
         rhs : SemiexplicitArray
-            Known part ``y_base`` in ``rhs.diff``.
+            Known part of the state in ``y_base.diff``.
 
         Returns
         -------
         SemiexplicitNodeSystem
-            The system in the unknowns ``(Y, Z)``.
+            The system in the unknowns ``(Y', Z)``.
         """
 
         return SemiexplicitNodeSystem(
@@ -84,7 +154,16 @@ class SemiIntegratingSDC(ConstrainedSDC):
         )
 
     def update_node_values(self, t: float, dt: float):
-        """Updates the node values."""
+        """
+        Updates the node values.
+
+        Parameters
+        ----------
+        t : float
+            Current time.
+        dt : float
+            Time step size of current step.
+        """
 
         prob = self.problem
 
@@ -115,7 +194,25 @@ class SemiIntegratingSDC(ConstrainedSDC):
             self.u[m + 1].diff[:] = self.u[0].diff[:] + integral[m].diff[:]
 
     def compute_residual(self, dt):
-        """Computes the residual."""
+        r"""
+        Computes the maximum norm of the residual of the
+        collocation problem that is of the form
+
+        .. math::
+            r^k_m = (Y^k_m - f(y^k_m, z^k_m, \tau_m), g(y^k_m, z^k_m, \tau_m))
+
+        for :math:`m=1,..,M`.
+
+        Parameters
+        ----------
+        dt : float
+            Time step size of the step.
+
+        Returns
+        -------
+        float
+            The maximum norm of the residual.
+        """
         prob = self.problem
 
         res_norm = []

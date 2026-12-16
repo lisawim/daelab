@@ -104,6 +104,7 @@ def make_method(problem, num_nodes=3, QD_type="IE", **kwargs):
 def start(method, problem, t, dt):
     method.u[0] = problem.u_exact(t)
     method.init_node_values(t, dt)
+    return method, [t] + [t + dt * node for node in method.nodes]
 
 
 def snapshot(node_list):
@@ -134,6 +135,61 @@ def test_is_sdc_method_with_QD():
     assert isinstance(method, SDCMethod)
     assert method.QD_type == "IE"
     assert method.QD.shape == (4, 4)
+
+
+def test_fi_sdc_initial_guesses():
+    assert FullIntegratingSDC.INITIAL_GUESSES == ("spread",)
+
+
+def test_si_sdc_derivative_guesses():
+    assert FullIntegratingSDC.DERIVATIVE_GUESSES == ("zero",)
+    fi_sdc = FullIntegratingSDC(3, "RADAU-RIGHT", "IE")
+    assert fi_sdc.derivative_guess == "zero"
+
+
+def test_fi_sdc_default_initial_guess_is_spread():
+    fi_sdc = FullIntegratingSDC(3, "RADAU-RIGHT", "IE")
+    assert fi_sdc.initial_guess == "spread"
+
+
+def test_fi_sdc_unknown_initial_guess_raises_value_error():
+    match = "Unknown initial guess"
+    with pytest.raises(ValueError, match=match):
+        FullIntegratingSDC(3, "RADAU-RIGHT", "IE", initial_guess="runge_kutta")
+
+
+@pytest.mark.parametrize("guess", ["impl_euler", "expl_euler"])
+def test_fi_sdc_has_no_euler_guess(guess):
+    with pytest.raises(ValueError, match="Unknown initial guess"):
+        FullIntegratingSDC(3, "RADAU-RIGHT", "IE", initial_guess=guess)
+
+
+def test_unknown_derivative_guess_raises_value_error():
+    match = "Unknown derivative guess"
+    with pytest.raises(ValueError, match=match):
+        FullIntegratingSDC(3, "RADAU-RIGHT", "IE", derivative_guess="one")
+
+
+def test_fi_sdc_initializes_derivatives_with_zero():
+    t, dt = 0.0, 0.5
+    problem = LinearArrayDAE()
+    method = make_method(problem, 3, "IE", derivative_guess="zero")
+
+    method, _ = start(method, problem, t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert np.all(method.f[m].flat() == 0.0)
+
+
+def test_fi_sdc_zero_derivatives_keep_the_states():
+    t, dt = 0.0, 0.5
+    problem = LinearArrayDAE()
+    method = make_method(problem, 3, "IE", derivative_guess="zero")
+
+    method, _ = start(method, problem, t, dt)
+
+    for m in range(1, method.num_nodes + 1):
+        assert np.array_equal(method.u[m].flat(), method.u[0].flat())
 
 
 @pytest.mark.parametrize("make", PROBLEMS + [LinearArrayDAE])

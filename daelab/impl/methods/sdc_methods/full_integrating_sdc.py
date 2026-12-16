@@ -50,6 +50,13 @@ class FullIntegratingSDC(SDCMethod):
     node_solver : NodeSolver or None, optional
         Solver for the node systems. If `None`, the problem's
         ``default_node_solver()`` is used.
+    initial_guess : str, optional
+        Type of how the provisional solution is computed to start the iterative
+        SDC method. Default is ``"spread"``, i.e., the initial condition
+        :math:`u0` is spread to each collocation node.
+    derivative_guess : str, optional
+        Type of how the provisional derivative is computed. Default is
+        ``"zero"``, i.e., the derivative at every node is initialized as zero.
 
     Attributes
     ----------
@@ -70,6 +77,8 @@ class FullIntegratingSDC(SDCMethod):
       works for `Array` and `SemiexplicitArray`.
     """
 
+    DERIVATIVE_GUESSES = ("zero",)
+
     def __init__(
         self,
         num_nodes: int,
@@ -77,6 +86,8 @@ class FullIntegratingSDC(SDCMethod):
         QD_type: str,
         node_type: str = "LEGENDRE",
         node_solver=None,
+        initial_guess: str = "spread",
+        derivative_guess: str = "zero",
     ):
         """Initialization routine."""
         super().__init__(
@@ -84,7 +95,15 @@ class FullIntegratingSDC(SDCMethod):
             quad_type=quad_type,
             node_type=node_type,
             node_solver=node_solver,
+            initial_guess=initial_guess,
         )
+
+        if derivative_guess not in self.DERIVATIVE_GUESSES:
+            raise ValueError(
+                f"Unknown derivative guess {derivative_guess!r}; "
+                f"choose one of {self.DERIVATIVE_GUESSES}."
+            )
+        self.derivative_guess = derivative_guess
 
         self.QD_type = QD_type
         self.QD = self.get_QDelta(QD_type=self.QD_type)
@@ -99,7 +118,17 @@ class FullIntegratingSDC(SDCMethod):
         self.u_dot = NodeList(prob.dtype_u, prob.init, self.num_nodes)
 
     def init_node_values(self, t: float, dt: float):
-        """Spreads ``u[0]`` to all nodes and sets the derivatives to zero."""
+        """
+        Spreads ``u[0]`` to all nodes and sets the derivatives to zero.
+
+        Parameters
+        ----------
+        t : float
+            Initial time of the step.
+        dt : float
+            Time step size of the step.
+        """
+
         self._tau = [t + dt * node for node in self.nodes]
 
         for m in range(1, self.num_nodes + 1):
@@ -150,7 +179,16 @@ class FullIntegratingSDC(SDCMethod):
         return defect
 
     def update_node_values(self, t: float, dt: float):
-        """Updates the derivatives and the states at all nodes."""
+        """
+        Updates the derivatives and the states at all nodes.
+
+        Parameters
+        ----------
+        t : float
+            Current time.
+        dt : float
+            Time step size of current step.
+        """
         M = self.num_nodes
         self._tau = [t + dt * node for node in self.nodes]
 
@@ -173,8 +211,19 @@ class FullIntegratingSDC(SDCMethod):
             self.u[m + 1] = u
 
     def compute_residual(self, dt):
-        """
-        Maximum norm of ``F(U'_m, u_m, tau_m)`` over all nodes.
+        r"""
+        Computes the maximum norm of the residual of the
+        collocation problem that is of the form
+
+        ..math::
+            r^k_m = F(U_m', u_m, tau_m)
+
+        for :math:`m=1,..,M`.
+
+        Parameters
+        ----------
+        dt : float
+            Time step size of the step.
 
         Returns
         -------
