@@ -84,6 +84,7 @@ class SDCMethod(Method):
         self,
         num_nodes: int,
         quad_type: str,
+        QD_type: str,
         node_type: str = "LEGENDRE",
         node_solver=None,
         initial_guess: str = "spread",
@@ -111,6 +112,9 @@ class SDCMethod(Method):
         self.right_is_node = quad_type in ["RADAU-RIGHT"]
 
         self.nodes, self.weights, self.Q, self.coll = self._generate_coefficients()
+
+        self.QD_type = QD_type
+        self.QD = self.get_QDelta(QD_type=self.QD_type, k=1)
 
         self.__problem = None
         self._node_solver_arg = node_solver
@@ -231,7 +235,7 @@ class SDCMethod(Method):
         nodes, weights, Q = coll.genCoeffs()
         return nodes, weights, Q, coll
 
-    def get_QDelta(self, QD_type, k_sweep: int = None):
+    def get_QDelta(self, QD_type, k: int = None):
         r"""
         Returns the :math:`Q_\Delta`-coefficients.
 
@@ -239,7 +243,7 @@ class SDCMethod(Method):
         ----------
         QD_type : str
             Type of :math:`Q_\Delta` matrix.
-        k_sweep : int, optional
+        k : int, optional
             Number of current sweep/iteration. It is only
             required for ``"MIN-SR-FLEX"``.
 
@@ -253,15 +257,19 @@ class SDCMethod(Method):
         ValueError
             If ``QDelta`` is not of lower-triangular form.
         """
-        QDelta = QDELTA_GENERATORS[QD_type](
-            qGen=self.coll,
-        ).getQDelta(k=k_sweep)
+
+        self.QD_generator = QDELTA_GENERATORS[QD_type](qGen=self.coll)
+        QDelta = self.QD_generator.getQDelta(k=k)
 
         tri_upper = np.triu_indices_from(QDelta, k=1)
         if any(QDelta[tri_upper] != 0):
             raise ValueError("QDelta matrix must be of lower-triangular form!")
 
         return QDelta
+
+    def update_variable_QDelta_coefficients(self, k: int = None):
+        if self.QD_generator.isKDependent():
+            self.QD = self.get_QDelta(self.QD_type, k=k)
 
     def init_node_values(self, t, dt):
         """
@@ -335,11 +343,11 @@ class SDCMethod(Method):
         """Computes the defect term using `Q-Q_delta`."""
         raise NotImplementedError("Subclasses must implement compute_defect().")
 
-    def update_node_values(self):
+    def update_node_values(self, t: float, dt: float, k: int):
         """Updates the node values."""
         raise NotImplementedError("Subclasses must implement update_node_values().")
 
-    def compute_residual(self):
+    def compute_residual(self, dt: float):
         """Computes the residual."""
 
     def step_update(self):

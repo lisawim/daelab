@@ -131,12 +131,12 @@ def start(method, problem, t, dt):
     return method, [t] + [t + dt * node for node in method.nodes]
 
 
-def make_method(problem, num_nodes, QI_type, QE_type, imex=True, **kwargs):
+def make_method(problem, num_nodes, QD_type, QE_type, imex=True, **kwargs):
     if imex:
         sdc = IMEXConstrainedSDC(
             num_nodes=num_nodes,
             quad_type="RADAU-RIGHT",
-            QI_type=QI_type,
+            QD_type=QD_type,
             QE_type=QE_type,
             **kwargs,
         )
@@ -144,7 +144,7 @@ def make_method(problem, num_nodes, QI_type, QE_type, imex=True, **kwargs):
         sdc = ConstrainedSDC(
             num_nodes=num_nodes,
             quad_type="RADAU-RIGHT",
-            QD_type=QI_type,
+            QD_type=QD_type,
             **kwargs,
         )
 
@@ -153,21 +153,21 @@ def make_method(problem, num_nodes, QI_type, QE_type, imex=True, **kwargs):
     return sdc
 
 
-@pytest.mark.parametrize("QI_type", ["IE", "LU", "MIN-SR-S", "MIN-SR-NS"])
+@pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S", "MIN-SR-NS"])
 @pytest.mark.parametrize("QE_type", ["EE", "PIC"])
 @pytest.mark.parametrize("num_nodes", [2, 3, 4, 5])
-def test_QI_QE_attributes_are_correctly_stored(QI_type, QE_type, num_nodes):
+def test_QD_QE_attributes_are_correctly_stored(QD_type, QE_type, num_nodes):
     kwargs = {
         "num_nodes": num_nodes,
         "quad_type": "RADAU-RIGHT",
-        "QI_type": QI_type,
+        "QD_type": QD_type,
         "QE_type": QE_type,
     }
     sdc_c = IMEXConstrainedSDC(**kwargs)
 
-    assert sdc_c.QI_type == QI_type and sdc_c.QE_type == QE_type
-    assert isinstance(sdc_c.QI, np.ndarray) and isinstance(sdc_c.QE, np.ndarray)
-    assert sdc_c.QI.shape == sdc_c.QE.shape == (num_nodes, num_nodes)
+    assert sdc_c.QD_type == QD_type and sdc_c.QE_type == QE_type
+    assert isinstance(sdc_c.QD, np.ndarray) and isinstance(sdc_c.QE, np.ndarray)
+    assert sdc_c.QD.shape == sdc_c.QE.shape == (num_nodes, num_nodes)
 
 
 def test_imex_sdc_c_initial_guess_per_class():
@@ -233,7 +233,7 @@ def test_get_QDelta_explicit_should_raise_value_error_if_matrix_is_upper_triangu
     err_msg_match = "Explicit QDelta matrix must be of lower-triangular form!"
     with pytest.raises(ValueError, match=err_msg_match):
         IMEXConstrainedSDC(
-            num_nodes=3, quad_type="RADAU-RIGHT", QI_type="IE", QE_type="TRIU"
+            num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE", QE_type="TRIU"
         )
 
 
@@ -242,10 +242,10 @@ def test_get_QDelta_implicit_should_raise_value_error_if_matrix_is_upper_triangu
 ):
     monkeypatch.setitem(QDELTA_GENERATORS, "TRIU", DummyQDeltaGenerator)
 
-    err_msg_match = "Implicit QDelta matrix must be of lower-triangular form!"
+    err_msg_match = "QDelta matrix must be of lower-triangular form!"
     with pytest.raises(ValueError, match=err_msg_match):
         IMEXConstrainedSDC(
-            num_nodes=3, quad_type="RADAU-RIGHT", QI_type="TRIU", QE_type="EE"
+            num_nodes=3, quad_type="RADAU-RIGHT", QD_type="TRIU", QE_type="EE"
         )
 
 
@@ -253,18 +253,18 @@ def test_get_QDelta_explicit_should_raise_value_error_if_diagonal_entries_are_no
     err_msg_match = "Explicit QDelta matrix must have zero diagonal entries."
     with pytest.raises(ValueError, match=err_msg_match):
         IMEXConstrainedSDC(
-            num_nodes=3, quad_type="RADAU-RIGHT", QI_type="IE", QE_type="IE"
+            num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE", QE_type="IE"
         )
 
 
-@pytest.mark.parametrize("QI_type", ["IE", "LU", "MIN-SR-S"])
+@pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
 @pytest.mark.parametrize("QE_type", ["EE", "PIC"])
 @pytest.mark.parametrize("num_nodes", [2, 3, 4, 5])
-def test_compute_defect_equals_dt_times_Q_minus_QI_f_impl_plus_Q_minus_QE_f_expl(
-    num_nodes, QI_type, QE_type, dt=0.5
+def test_compute_defect_equals_dt_times_Q_minus_QD_f_impl_plus_Q_minus_QE_f_expl(
+    num_nodes, QD_type, QE_type, dt=0.5
 ):
     problem = LinearStiffDAE()
-    imex_sdc_c = make_method(problem, num_nodes, QI_type, QE_type)
+    imex_sdc_c = make_method(problem, num_nodes, QD_type, QE_type)
 
     t = 0.0
     u0 = problem.u_exact(t)
@@ -278,7 +278,7 @@ def test_compute_defect_equals_dt_times_Q_minus_QI_f_impl_plus_Q_minus_QE_f_expl
 
     defect = imex_sdc_c.compute_defect(dt)
 
-    expected = dt * np.tensordot(imex_sdc_c.Q - imex_sdc_c.QI, F_impl, axes=(1, 0))
+    expected = dt * np.tensordot(imex_sdc_c.Q - imex_sdc_c.QD, F_impl, axes=(1, 0))
     expected += dt * np.tensordot(imex_sdc_c.Q - imex_sdc_c.QE, F_expl, axes=(1, 0))
     assert isinstance(defect, NodeList) and len(defect) == num_nodes
 
@@ -292,17 +292,17 @@ def test_compute_defect_equals_dt_times_Q_minus_QI_f_impl_plus_Q_minus_QE_f_expl
 
 
 @pytest.mark.parametrize("num_nodes", [3, 4, 5])
-@pytest.mark.parametrize("QI_type", ["IE", "LU", "MIN-SR-S"])
+@pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
 @pytest.mark.parametrize("QE_type", ["EE", "PIC"])
 def test_update_node_values_correctly_updates_values_at_nodes_for_index_one_problem(
     num_nodes,
-    QI_type,
+    QD_type,
     QE_type,
     t=0.0,
     dt=0.01,
 ):
     sdc = IMEXConstrainedSDC(
-        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QI_type=QI_type, QE_type=QE_type
+        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type=QD_type, QE_type=QE_type
     )
     problem = LinearStiffDAE()
 
@@ -319,26 +319,26 @@ def test_update_node_values_correctly_updates_values_at_nodes_for_index_one_prob
 
 
 @pytest.mark.parametrize("num_nodes", [4, 5])
-@pytest.mark.parametrize("QI_type", ["IE", "LU", "MIN-SR-S"])
+@pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
 @pytest.mark.parametrize("QE_type", ["EE", "PIC"])
 def test_update_node_values_decreases_residual_down_to_collocation_solution(
-    num_nodes, QI_type, QE_type, t=0.0, dt=0.01
+    num_nodes, QD_type, QE_type, t=0.0, dt=0.01
 ):
     problem = LinearStiffDAE()
-    sdc_c = make_method(problem, num_nodes, QI_type, QE_type)
+    sdc_c = make_method(problem, num_nodes, QD_type, QE_type)
 
     sdc_c.u[0] = problem.u_exact(t)
     sdc_c.init_node_values(t, dt)
 
     res = []
-    for _ in range(45):
-        sdc_c.update_node_values(t, dt)
+    for k in range(45):
+        sdc_c.update_node_values(t, dt, k + 1)
         res.append(float(sdc_c.compute_residual(dt)))
 
     assert res[-1] < 5e-10
 
     u_converged = snapshot(sdc_c.u)
-    sdc_c.update_node_values(t, dt)
+    sdc_c.update_node_values(t, dt, 46)
     for node, values in zip(sdc_c.u, u_converged, strict=True):
         assert np.allclose(node.flat(), values, rtol=0.0, atol=1e-10)
 
@@ -350,7 +350,7 @@ def test_compute_residual_in_imex_sdc_is_max_norm_over_nodes_and_components(
 
     num_nodes = 3
     imex_sdc_c = IMEXConstrainedSDC(
-        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QI_type="IE", QE_type="EE"
+        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type="IE", QE_type="EE"
     )
 
     imex_sdc_c.setup(problem=problem)
@@ -388,13 +388,13 @@ def test_compute_residual_in_imex_sdc_is_max_norm_over_nodes_and_components(
 
 
 @pytest.mark.parametrize("num_nodes", [3, 4, 5])
-@pytest.mark.parametrize("QI_type", ["IE", "LU", "MIN-SR-S"])
-def test_results_of_both_sdc_c_schemes_match(num_nodes, QI_type, t=0.0, dt=0.01):
+@pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
+def test_results_of_both_sdc_c_schemes_match(num_nodes, QD_type, t=0.0, dt=0.01):
     imex_sdc_c = IMEXConstrainedSDC(
-        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QI_type=QI_type, QE_type="EE"
+        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type=QD_type, QE_type="EE"
     )
     sdc_c = ConstrainedSDC(
-        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type=QI_type
+        num_nodes=num_nodes, quad_type="RADAU-RIGHT", QD_type=QD_type
     )
     problem = LinearStiffDAE()
 
@@ -508,21 +508,21 @@ def test_explicitly_passed_node_solver_is_used():
     assert method.node_solver.tol == 1e-10
 
 
-@pytest.mark.parametrize("QI_type", ["IE", "LU"])
+@pytest.mark.parametrize("QD_type", ["IE", "LU"])
 @pytest.mark.parametrize("QE_type", ["EE", "PIC"])
-def test_update_passes_expected_system_per_node(QI_type, QE_type, t=0.0, dt=0.5):
+def test_update_passes_expected_system_per_node(QD_type, QE_type, t=0.0, dt=0.5):
     solver = RecordingSolver()
     problem = ConstantRhsIMEXProblem(C_IMPL_NEW, C_EXPL_NEW, solver)
-    method = make_method(problem, 3, QI_type, QE_type)
+    method = make_method(problem, 3, QD_type, QE_type)
     method.u[0][:] = ((Y0,), (0.0,))
     for j in range(1, 4):
         method.u[j][:] = ((7.0 * j,), (0.0,))
         method.f[j][:] = (((C_IMPL_OLD,), (C_EXPL_OLD,)), (0.0,))
     tau = [t + dt * node for node in method.nodes]
 
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
 
-    Q, QI, QE, M = method.Q, method.QI, method.QE, method.num_nodes
+    Q, QD, QE, M = method.Q, method.QD, method.QE, method.num_nodes
     assert len(solver.calls) == M, "Solver must be called once per node."
     for m, call in enumerate(solver.calls):
         system = call["system"]
@@ -530,13 +530,13 @@ def test_update_passes_expected_system_per_node(QI_type, QE_type, t=0.0, dt=0.5)
             Y0
             + dt
             * sum(
-                (Q[m, j] - QI[m, j]) * C_IMPL_OLD + (Q[m, j] - QE[m, j]) * C_EXPL_OLD
+                (Q[m, j] - QD[m, j]) * C_IMPL_OLD + (Q[m, j] - QE[m, j]) * C_EXPL_OLD
                 for j in range(M)
             )
-            + dt * sum(QI[m, j] * C_IMPL_NEW + QE[m, j] * C_EXPL_NEW for j in range(m))
+            + dt * sum(QD[m, j] * C_IMPL_NEW + QE[m, j] * C_EXPL_NEW for j in range(m))
         )
         assert isinstance(system, SemiexplicitNodeSystem)
-        assert np.isclose(system.c, dt * QI[m, m]), "Factor must use QI, not QE."
+        assert np.isclose(system.c, dt * QD[m, m]), "Factor must use QD, not QE."
         assert np.isclose(system.t, tau[m])
         assert system.f_diff == method.f_implicit
         assert np.allclose(call["rhs"].diff[...], expected_rhs, rtol=0.0, atol=1e-14)
@@ -554,15 +554,15 @@ def test_update_passes_expected_system_per_node(QI_type, QE_type, t=0.0, dt=0.5)
     assert np.all(method.u[0].diff[...] == Y0), "Initial value has been changed."
 
 
-@pytest.mark.parametrize("QI_type", ["IE", "LU"])
+@pytest.mark.parametrize("QD_type", ["IE", "LU"])
 @pytest.mark.parametrize("QE_type", ["EE", "PIC"])
-def test_each_node_value_solves_its_node_system(QI_type, QE_type, t=0.0, dt=0.01):
+def test_each_node_value_solves_its_node_system(QD_type, QE_type, t=0.0, dt=0.01):
     problem = LinearStiffDAE()
     solver = RecordingSolver(inner=LinearDirectSolve())
-    method = make_method(problem, 3, QI_type, QE_type, node_solver=solver)
+    method = make_method(problem, 3, QD_type, QE_type, node_solver=solver)
     method, tau = start(method, problem, t, dt)
 
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
 
     for m, call in enumerate(solver.calls):
         np.testing.assert_allclose(method.u[m + 1].flat(), call["result"].flat())
@@ -571,17 +571,24 @@ def test_each_node_value_solves_its_node_system(QI_type, QE_type, t=0.0, dt=0.01
         )
 
 
-@pytest.mark.parametrize("QI_type", ["IE", "LU"])
-def test_solver_choice_does_not_change_the_sweep(QI_type, t=0.0, dt=0.01):
+@pytest.mark.parametrize("QD_type", ["IE", "LU"])
+def test_solver_choice_does_not_change_the_sweep(QD_type, t=0.0, dt=0.01):
     problem = LinearStiffDAE()
-    direct = make_method(problem, 3, QI_type, "EE", node_solver=LinearDirectSolve())
-    newton = make_method(problem, 3, QI_type, "EE", node_solver=Newton(tol=1e-12))
+    direct = make_method(problem, 3, QD_type, "EE", node_solver=LinearDirectSolve())
+    newton = make_method(problem, 3, QD_type, "EE", node_solver=Newton(tol=1e-12))
     for method in (direct, newton):
         method, tau = start(method, problem, t, dt)
 
-    for _ in range(3):
-        direct.update_node_values(t, dt)
-        newton.update_node_values(t, dt)
+    for k in range(3):
+        direct.update_node_values(t, dt, k + 1)
+        newton.update_node_values(t, dt, k + 1)
         np.testing.assert_allclose(
             newton.u.as_flat(), direct.u.as_flat(), rtol=1e-12, atol=1e-12
         )
+
+
+def test_sweep_uses_QD_of_sweep_k(check_sweeps_use_QD_of_sweep_k):
+    check_sweeps_use_QD_of_sweep_k(
+        lambda QD_type: IMEXConstrainedSDC(3, "RADAU-RIGHT", QD_type, "EE"),
+        LinearStiffDAE(),
+    )

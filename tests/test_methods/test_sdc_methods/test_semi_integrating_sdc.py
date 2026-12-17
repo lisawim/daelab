@@ -177,6 +177,13 @@ def test_si_sdc_zero_derivatives_keep_the_states(problem_index_one):
         assert np.array_equal(zero.u[m].flat(), rhs.u[m].flat())
 
 
+def test_sweep_uses_QD_of_sweep_k(check_sweeps_use_QD_of_sweep_k):
+    check_sweeps_use_QD_of_sweep_k(
+        lambda QD_type: SemiIntegratingSDC(3, "RADAU-RIGHT", QD_type),
+        LinearAscherPetzoldDAE(),
+    )
+
+
 @pytest.mark.parametrize("num_nodes", [3, 4, 5])
 @pytest.mark.parametrize("QD_type", ["IE", "EE", "LU", "MIN-SR-S", "MIN-SR-NS"])
 def test_si_sdc_correctly_updates_values_at_nodes_for_index_one_problem(
@@ -191,8 +198,8 @@ def test_si_sdc_correctly_updates_values_at_nodes_for_index_one_problem(
     sdc.u[0] = problem_index_one.u_exact(t)
     sdc.init_node_values(t, dt)
 
-    for _ in range(2 * num_nodes):
-        sdc.update_node_values(t, dt)
+    for k in range(2 * num_nodes):
+        sdc.update_node_values(t, dt, k + 1)
 
     u = sdc.u
 
@@ -215,8 +222,8 @@ def test_si_sdc_correctly_updates_values_at_nodes_for_index_two_problem(
     sdc.u[0] = problem_index_two.u_exact(t)
     sdc.init_node_values(t, dt)
 
-    for _ in range(2 * num_nodes + 4):
-        sdc.update_node_values(t, dt)
+    for k in range(2 * num_nodes + 4):
+        sdc.update_node_values(t, dt, k + 1)
 
     u = sdc.u
 
@@ -236,15 +243,15 @@ def test_update_node_values_decreases_residual_down_to_collocation_solution(
     sdc.init_node_values(t, dt)
 
     res = []
-    for _ in range(2 * num_nodes):
-        sdc.update_node_values(t, dt)
+    for k in range(2 * num_nodes):
+        sdc.update_node_values(t, dt, k + 1)
         res.append(float(sdc.compute_residual(dt)))
 
     assert all(r1 <= r0 or r1 < 1e-13 for r0, r1 in zip(res, res[1:], strict=False))
     assert res[-1] < 1e-13
 
     u_converged = snapshot(sdc.u)
-    sdc.update_node_values(t, dt)
+    sdc.update_node_values(t, dt, 2 * num_nodes + 1)
     for node, values in zip(sdc.u, u_converged, strict=False):
         assert np.allclose(node.flat(), values, rtol=0.0, atol=1e-14)
 
@@ -364,7 +371,7 @@ def test_update_passes_expected_system_per_node(QD_type, t=0.0, dt=0.5):
         method.f[j][:] = ((3.0 * j,), (0.0,))
     tau = [t + dt * node for node in method.nodes]
 
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
 
     Q, QD, M = method.Q, method.QD, method.num_nodes
     y_prime_old = [3.0 * (j + 1) for j in range(M)]
@@ -413,7 +420,7 @@ def test_each_node_value_solves_its_node_system(
     )
     method, tau = start(method, problem_index_one, t, dt)
 
-    method.update_node_values(t, dt)
+    method.update_node_values(t, dt, 1)
 
     for m, call in enumerate(solver.calls):
         result, system = call["result"], call["system"]
