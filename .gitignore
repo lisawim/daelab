@@ -20,3 +20,5 @@ htmlcov/
 
 # macOS
 .DS_Store
+
+data/
