@@ -15,9 +15,21 @@ class MockMethod:
         self.right_is_node = True
 
 
-def make_method(num_nodes=3, initial_guess="spread"):
+def make_method(
+    num_nodes=3,
+    quad_type="RADAU-RIGHT",
+    QD_type="LU",
+    node_type="LEGENDRE",
+    initial_guess="spread",
+    **kwargs,
+):
     return SDCMethod(
-        num_nodes=num_nodes, quad_type="RADAU-RIGHT", initial_guess=initial_guess
+        num_nodes=num_nodes,
+        quad_type=quad_type,
+        QD_type=QD_type,
+        node_type=node_type,
+        initial_guess=initial_guess,
+        **kwargs,
     )
 
 
@@ -25,7 +37,7 @@ def test_attributes_are_initialized_correctly():
     num_nodes = 3
     quad_type = "RADAU-RIGHT"
     node_type = "CHEBY-1"
-    sdc = SDCMethod(
+    sdc = make_method(
         num_nodes=num_nodes,
         quad_type=quad_type,
         node_type=node_type,
@@ -48,14 +60,14 @@ def test_init_raises_value_error_if_initial_guess_is_not_known():
 def test_init_raises_value_error_if_quad_type_is_not_radau_right():
     match = "Use 'RADAU-RIGHT'. Other quadrature types cannot be used yet."
     with pytest.raises(ValueError, match=match):
-        SDCMethod(num_nodes=3, quad_type="LOBATTO")
+        make_method(num_nodes=3, quad_type="LOBATTO")
 
 
 def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
     problem = LinearAscherPetzoldDAE()
 
     num_nodes = 3
-    sdc = make_method(num_nodes)
+    sdc = make_method(num_nodes=num_nodes)
 
     sdc.setup(problem=problem)
 
@@ -72,12 +84,12 @@ def test_setup_creates_problem_attribute_solution_and_rhs_with_correct_shapes():
 def test_should_raise_value_error_if_num_nodes_is_less_than_two():
     err_msg_match = "num_nodes must be greater than or equal to two!"
     with pytest.raises(ValueError, match=err_msg_match):
-        make_method(1)
+        make_method(num_nodes=1)
 
 
 def test_generate_coefficients_should_return_arrays_of_size_num_nodes():
     num_nodes = 2
-    sdc = make_method(num_nodes)
+    sdc = make_method(num_nodes=num_nodes)
     nodes, weights, Q, coll = sdc._generate_coefficients()
 
     assert isinstance(nodes, np.ndarray)
@@ -141,7 +153,7 @@ def test_update_node_values_should_raise_not_implemented_error():
     sdc = make_method()
     err_msg_match = r"Subclasses must implement update_node_values\(\)."
     with pytest.raises(NotImplementedError, match=err_msg_match):
-        sdc.update_node_values()
+        sdc.update_node_values(0.0, 0.5, 1)
 
 
 def test_step_update_returns_a_copy_of_value_at_last_node():
@@ -210,6 +222,18 @@ def test_eval_f_returns_rhs():
 
     assert np.allclose(f.diff[:], prob.f_diff(u, t), rtol=0.0, atol=1e-14)
     assert np.allclose(f.alg[:], prob.f_alg(u, t), rtol=0.0, atol=1e-14)
+
+
+def test_variable_QDelta_coefficients_sets_QD_of_sweep_k(
+    k_dependent_QD_type,
+):
+    method = SDCMethod(3, "RADAU-RIGHT", k_dependent_QD_type)
+    generator = method.QD_generator
+
+    np.testing.assert_array_equal(method.QD, generator.getQDelta(k=1))
+
+    method.update_variable_QDelta_coefficients(3)
+    np.testing.assert_array_equal(method.QD, generator.getQDelta(k=3))
 
 
 def test_init_node_values_stores_rhs():

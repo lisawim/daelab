@@ -20,6 +20,22 @@ class DummyMethod(Method):
         self.problem = problem
 
 
+def sdc(
+    num_nodes=3,
+    quad_type="RADAU-RIGHT",
+    QD_type="LU",
+    node_type="LEGENDRE",
+    **kwargs,
+):
+    return SDCMethod(
+        num_nodes=num_nodes,
+        quad_type=quad_type,
+        QD_type=QD_type,
+        node_type=node_type,
+        **kwargs,
+    )
+
+
 def test_raises_type_error_without_setup(nvars=(1,)):
     with pytest.raises(TypeError):
         IncompleteMethod()
@@ -51,12 +67,12 @@ def test_bind_should_return_independent_copies():
 
 
 def test_method_should_create_independent_node_lists_for_different_problems():
-    sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT")
+    method = sdc()
     prob_a = LinearManufacturedDAE()
     prob_b = DummySemiexplicitDAE(nvars_diff=(1,), nvars_alg=(1,))
 
-    sdc_a = sdc.bind(problem=prob_a)
-    sdc_b = sdc.bind(problem=prob_b)
+    sdc_a = method.bind(problem=prob_a)
+    sdc_b = method.bind(problem=prob_b)
 
     assert sdc_a.u is not sdc_b.u
     assert sdc_a.f is not sdc_b.f

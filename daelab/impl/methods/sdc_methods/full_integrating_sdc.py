@@ -93,6 +93,7 @@ class FullIntegratingSDC(SDCMethod):
         super().__init__(
             num_nodes=num_nodes,
             quad_type=quad_type,
+            QD_type=QD_type,
             node_type=node_type,
             node_solver=node_solver,
             initial_guess=initial_guess,
@@ -104,9 +105,6 @@ class FullIntegratingSDC(SDCMethod):
                 f"choose one of {self.DERIVATIVE_GUESSES}."
             )
         self.derivative_guess = derivative_guess
-
-        self.QD_type = QD_type
-        self.QD = self.get_QDelta(QD_type=self.QD_type)
 
         self.u_dot = None
         self._tau = None
@@ -178,7 +176,7 @@ class FullIntegratingSDC(SDCMethod):
 
         return defect
 
-    def update_node_values(self, t: float, dt: float):
+    def update_node_values(self, t: float, dt: float, k: int):
         """
         Updates the derivatives and the states at all nodes.
 
@@ -191,6 +189,8 @@ class FullIntegratingSDC(SDCMethod):
         """
         M = self.num_nodes
         self._tau = [t + dt * node for node in self.nodes]
+
+        self.update_variable_QDelta_coefficients(k=k)
 
         # u_0 + dt * (Q - QD) U'^k, before any derivative is updated
         u_bases = self.compute_defect(dt)

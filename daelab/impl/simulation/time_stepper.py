@@ -127,7 +127,7 @@ class TimeStepper:
             state.iteration = k
 
             self._collect(collector, "pre_iteration", state)
-            self.method.update_node_values(t, dt)
+            self.method.update_node_values(t, dt, k + 1)
 
             residual = self.method.compute_residual(dt)
 
