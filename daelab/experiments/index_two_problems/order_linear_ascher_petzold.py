@@ -3,8 +3,6 @@ import numpy as np
 from pathlib import Path
 
 from daelab.impl.methods.sdc_methods.constrained_sdc import ConstrainedSDC
-from daelab.impl.methods.sdc_methods.semi_integrating_sdc import SemiIntegratingSDC
-from daelab.impl.methods.sdc_methods.full_integrating_sdc import FullIntegratingSDC
 from daelab.impl.problems.linear_ascher_petzold_dae import LinearAscherPetzoldDAE
 from daelab.impl.simulation.time_stepper import TimeStepper
 from daelab.impl.simulation.simulation import Simulation
@@ -27,7 +25,10 @@ def compute_constant_reference_order(dt_list, err_iter, k):
 
 
 def sync_ylim(axs, min_y_set=1e-15):
-    """Synchronize y-axis limits across all subplots by finding the global min/max."""
+    """
+    Synchronize y-axis limits across all subplots by finding the global min/max.
+    """
+
     min_y, max_y = None, None
 
     # Find global min/max y-limits across all axes
@@ -55,6 +56,7 @@ def sync_ylim(axs, min_y_set=1e-15):
             ax.set_ylim(min_y, max_y)
 
     return axs
+
 
 problem = LinearAscherPetzoldDAE()
 
@@ -96,24 +98,32 @@ alg = np.vstack(alg)
 
 fig, axs = plt.subplots(1, 2, figsize=(11, 4.5))
 for k in range(diff.shape[1]):
-    style = dict(
-        color=colors[k % len(colors)],
-        marker=markers[k % len(markers)],
-        linestyle=linestyles[k % 2],
-    )
+    style = {
+        "color": colors[k % len(colors)],
+        "marker": markers[k % len(markers)],
+        "linestyle": linestyles[k % 2],
+    }
     axs[0].loglog(dts, diff[:, k], label=f"k = {k}", **style)
     axs[1].loglog(dts, alg[:, k], **style)
 
-    for ax, err in zip(axs, (diff[:, k], alg[:, k])):
+    for ax, err in zip(axs, (diff[:, k], alg[:, k]), strict=False):
         C = compute_constant_reference_order(dts, err, k)
         ref = C * dts_short ** (k + 1)
         ax.loglog(
-            dts_short, ref,
-            color="black", linewidth=1.0, linestyle="dashed",
+            dts_short,
+            ref,
+            color="black",
+            linewidth=1.0,
+            linestyle="dashed",
         )
         ax.text(
-            dts_short[-1] * 0.8, ref[-1] * offsets[k % len(offsets)], rf"${k+1}$",
-            fontsize=7, va="center", ha="left", color="black",
+            dts_short[-1] * 0.8,
+            ref[-1] * offsets[k % len(offsets)],
+            rf"${k + 1}$",
+            fontsize=7,
+            va="center",
+            ha="left",
+            color="black",
         )
 
 for ax in axs:
@@ -130,10 +140,12 @@ axs = sync_ylim(axs, min_y_set=1e-15)
 
 handles, labels = axs[0].get_legend_handles_labels()
 
-fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.00), ncol=maxiter + 1)
+fig.legend(
+    handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.00), ncol=maxiter + 1
+)
 
 plot_name = f"order_iteration_linear_{num_nodes=}_{QD_type}"
-filename = "data" + "/" + f"ASCHER-PETZOLD" + "/" + plot_name + ".png"
+filename = "data" + "/" + "ASCHER-PETZOLD" + "/" + plot_name + ".png"
 file_path = Path(filename)
 file_path.parent.mkdir(parents=True, exist_ok=True)
 
