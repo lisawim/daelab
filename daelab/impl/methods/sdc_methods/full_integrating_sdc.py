@@ -193,7 +193,7 @@ class FullIntegratingSDC(SDCMethod):
         M = self.num_nodes
         self._tau = [t + dt * node for node in self.nodes]
 
-        self.variable_QDelta_coefficients(k=k)
+        self.update_variable_QDelta_coefficients(k=k)
 
         # u_0 + dt * (Q - QD) U'^k, before any derivative is updated
         u_bases = self.compute_defect(dt)

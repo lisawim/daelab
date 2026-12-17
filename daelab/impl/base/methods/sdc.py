@@ -267,7 +267,7 @@ class SDCMethod(Method):
 
         return QDelta
 
-    def variable_QDelta_coefficients(self, k: int = None):
+    def update_variable_QDelta_coefficients(self, k: int = None):
         if self.QD_generator.isKDependent():
             self.QD = self.get_QDelta(self.QD_type, k=k)
 
