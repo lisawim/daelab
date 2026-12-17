@@ -47,6 +47,26 @@ class StubMethod(ConstrainedSDC):
         return u_step
 
 
+class RecordingMethod:
+    """Stub method that records the sweep numbers."""
+
+    def bind(self, problem):
+        self.problem, self.u, self.sweeps = problem, {}, []
+        return self
+
+    def init_node_values(self, t, dt):
+        pass
+
+    def update_node_values(self, t, dt, k):
+        self.sweeps.append(k)
+
+    def compute_residual(self, dt):
+        return 1.0
+
+    def step_update(self):
+        return self.u[0]
+
+
 def test_init_should_raise_value_error_if_maxiter_is_negative():
     sdc = SDCMethod(num_nodes=3, quad_type="RADAU-RIGHT", QD_type="IE")
 
@@ -93,6 +113,16 @@ def test_problem_property():
     assert stepper.method.problem is stepper.problem
     assert stepper.problem is problem
     assert isinstance(stepper.problem, AnotherDummyImplicitDAE)
+
+
+def test_step_passes_sweep_numbers():
+    """k = 1, ..., maxiter, starting again in every step."""
+    stepper = TimeStepper(object(), RecordingMethod(), 3, -1.0)
+
+    u = stepper.step(np.zeros(2), 0.0, 0.1)
+    stepper.step(u, 0.1, 0.1)
+
+    assert stepper.method.sweeps == [1, 2, 3, 1, 2, 3]
 
 
 def test_step_updates_solution_of_index_two_problem_to_desired_accuracy():

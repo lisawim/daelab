@@ -227,6 +227,13 @@ def test_node_system_has_expected_parameters():
     assert system.base is u_base
 
 
+def test_sweep_uses_QD_of_sweep_k(check_sweeps_use_QD_of_sweep_k):
+    check_sweeps_use_QD_of_sweep_k(
+        lambda QD_type: FullIntegratingSDC(3, "RADAU-RIGHT", QD_type),
+        LinearArrayDAE(),
+    )
+
+
 @pytest.mark.parametrize("QD_type", ["IE", "LU"])
 def test_compute_defect_is_u0_plus_dt_Q_minus_QD_times_u_dot(QD_type, dt=0.5):
     problem = LinearStiffDAE()

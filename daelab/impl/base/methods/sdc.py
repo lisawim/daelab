@@ -114,7 +114,7 @@ class SDCMethod(Method):
         self.nodes, self.weights, self.Q, self.coll = self._generate_coefficients()
 
         self.QD_type = QD_type
-        self.QD = self.get_QDelta(QD_type=self.QD_type)
+        self.QD = self.get_QDelta(QD_type=self.QD_type, k=1)
 
         self.__problem = None
         self._node_solver_arg = node_solver
@@ -343,11 +343,11 @@ class SDCMethod(Method):
         """Computes the defect term using `Q-Q_delta`."""
         raise NotImplementedError("Subclasses must implement compute_defect().")
 
-    def update_node_values(self):
+    def update_node_values(self, t: float, dt: float, k: int):
         """Updates the node values."""
         raise NotImplementedError("Subclasses must implement update_node_values().")
 
-    def compute_residual(self):
+    def compute_residual(self, dt: float):
         """Computes the residual."""
 
     def step_update(self):

@@ -153,7 +153,7 @@ def test_update_node_values_should_raise_not_implemented_error():
     sdc = make_method()
     err_msg_match = r"Subclasses must implement update_node_values\(\)."
     with pytest.raises(NotImplementedError, match=err_msg_match):
-        sdc.update_node_values()
+        sdc.update_node_values(0.0, 0.5, 1)
 
 
 def test_step_update_returns_a_copy_of_value_at_last_node():
@@ -222,6 +222,18 @@ def test_eval_f_returns_rhs():
 
     assert np.allclose(f.diff[:], prob.f_diff(u, t), rtol=0.0, atol=1e-14)
     assert np.allclose(f.alg[:], prob.f_alg(u, t), rtol=0.0, atol=1e-14)
+
+
+def test_variable_QDelta_coefficients_sets_QD_of_sweep_k(
+    k_dependent_QD_type,
+):
+    method = SDCMethod(3, "RADAU-RIGHT", k_dependent_QD_type)
+    generator = method.QD_generator
+
+    np.testing.assert_array_equal(method.QD, generator.getQDelta(k=1))
+
+    method.update_variable_QDelta_coefficients(3)
+    np.testing.assert_array_equal(method.QD, generator.getQDelta(k=3))
 
 
 def test_init_node_values_stores_rhs():

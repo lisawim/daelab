@@ -224,6 +224,14 @@ def test_QDelta_generator_works_for_a_collection_of_QD_matrices(QD_type):
     ConstrainedSDC(num_nodes=3, quad_type="RADAU-RIGHT", QD_type=QD_type)
 
 
+def test_sweep_uses_QD_of_sweep_k(check_sweeps_use_QD_of_sweep_k):
+    """Also covers IMEXConstrainedSDC, which uses the same sweep."""
+    check_sweeps_use_QD_of_sweep_k(
+        lambda QD_type: ConstrainedSDC(3, "RADAU-RIGHT", QD_type),
+        LinearStiffDAE(),
+    )
+
+
 @pytest.mark.parametrize("QD_type", ["IE", "LU", "MIN-SR-S"])
 @pytest.mark.parametrize("num_nodes", [2, 3, 4, 5])
 def test_compute_defect_equals_dt_times_Q_minus_QD_applied_to_f(

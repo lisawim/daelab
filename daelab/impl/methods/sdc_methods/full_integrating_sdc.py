@@ -106,9 +106,6 @@ class FullIntegratingSDC(SDCMethod):
             )
         self.derivative_guess = derivative_guess
 
-        self.QD_type = QD_type
-        self.QD = self.get_QDelta(QD_type=self.QD_type)
-
         self.u_dot = None
         self._tau = None
 

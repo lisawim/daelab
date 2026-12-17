@@ -177,6 +177,13 @@ def test_si_sdc_zero_derivatives_keep_the_states(problem_index_one):
         assert np.array_equal(zero.u[m].flat(), rhs.u[m].flat())
 
 
+def test_sweep_uses_QD_of_sweep_k(check_sweeps_use_QD_of_sweep_k):
+    check_sweeps_use_QD_of_sweep_k(
+        lambda QD_type: SemiIntegratingSDC(3, "RADAU-RIGHT", QD_type),
+        LinearAscherPetzoldDAE(),
+    )
+
+
 @pytest.mark.parametrize("num_nodes", [3, 4, 5])
 @pytest.mark.parametrize("QD_type", ["IE", "EE", "LU", "MIN-SR-S", "MIN-SR-NS"])
 def test_si_sdc_correctly_updates_values_at_nodes_for_index_one_problem(

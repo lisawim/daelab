@@ -585,3 +585,10 @@ def test_solver_choice_does_not_change_the_sweep(QD_type, t=0.0, dt=0.01):
         np.testing.assert_allclose(
             newton.u.as_flat(), direct.u.as_flat(), rtol=1e-12, atol=1e-12
         )
+
+
+def test_sweep_uses_QD_of_sweep_k(check_sweeps_use_QD_of_sweep_k):
+    check_sweeps_use_QD_of_sweep_k(
+        lambda QD_type: IMEXConstrainedSDC(3, "RADAU-RIGHT", QD_type, "EE"),
+        LinearStiffDAE(),
+    )
