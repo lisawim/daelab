@@ -1,10 +1,13 @@
 import numpy as np
 
 from daelab.impl.base.node_solvers.node_solvers import LinearDirectSolve
-from daelab.impl.base.problems.semi_explicit_dae_problem import SemiexplicitDAEProblem
+from daelab.impl.base.problems.semi_explicit_dae_problem import (
+    IMEXSplitting,
+    SemiexplicitDAEProblem,
+)
 
 
-class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
+class LinearAscherPetzoldDAE(IMEXSplitting, SemiexplicitDAEProblem):
     r"""
     Linear index-2 problem of the form
 
@@ -125,6 +128,59 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         f[:] = (f1, f2)
         return f
 
+    def f_diff_impl(self, u, t):
+        """
+        Evaluate implicit part of the differential equation `f(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated right-hand side of implicit part of differential
+            equation at current time.
+        """
+
+        f_impl = self.dtype_diff(self.init_diff)
+        f_impl[:] = ((2.0 - t) * self.a * u.alg[0], -u.diff[1])
+        return f_impl
+
+    def f_diff_expl(self, u, t):
+        """
+        Evaluate explicit part of the differential equation `f(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated right-hand side of explicit part of differential
+            equation at current time.
+        """
+
+        f_expl = self.dtype_diff(self.init_diff)
+        f1_e = (
+            (self.a - 1.0 / (2.0 - t)) * u.diff[0]
+            + (3.0 - t) / (2.0 - t) * np.exp(t)
+        )
+        f2_e = (
+            (1.0 - self.a) / (t - 2.0) * u.diff[0]
+            + (self.a - 1.0) * u.alg[0]
+            + 2.0 * np.exp(t)
+        )
+        f_expl[:] = (f1_e, f2_e)
+        return f_expl
+
     def f_alg(self, u, t):
         """
         Evaluate the algebraic equation `g(u, t)`.
@@ -151,6 +207,37 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         g[:] = g_val
         return g
 
+    def f_alg_hidden(self, u, t):
+        """
+        Evaluate the hidden algebraic equation `g_y(u, t) f(u, t)`.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variable.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated right-hand side of algebraic equation
+            at current time.
+        """
+        gy, _ = self.jac_f_alg(u, t)
+        f = self.f_diff(u, t)
+
+        g_t = (
+            u.diff[0]
+            + 2.0 * t * u.diff[1]
+            - (t**2 + 3.0 * t - 1.0) * np.exp(t)
+        )
+
+        g_h = gy @ f.flat() + g_t
+        g = self.dtype_alg(self.init_alg)
+        g[:] = g_h
+        return g
+
     def jac_f_diff(self, u, t):
         """
         Jacobian blocks ``(df/dy, df/dz)``.
@@ -172,6 +259,53 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
             [[self.a - 1.0 / (2.0 - t), 0.0], [(1.0 - self.a) / (t - 2.0), -1.0]]
         )
         fz = np.array([[(2.0 - t) * self.a], [self.a - 1.0]])
+        return fy, fz
+
+    def jac_f_diff_impl(self, u, t):
+        """
+        Jacobian blocks ``(df_I/dy, df_I/dz)`` of the implicit part.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(2, 2)`` and ``(2, 1)``.
+        """
+
+        fy = np.array([[0.0, 0.0], [0.0, -1.0]])
+        fz = np.array([[(2.0 - t) * self.a], [0.0]])
+        return fy, fz
+
+    def jac_f_diff_expl(self, u, t):
+        """
+        Jacobian blocks ``(df_E/dy, df_E/dz)`` of the explicit part.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variables.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            Blocks of shape ``(2, 2)`` and ``(2, 1)``.
+        """
+
+        fy = np.array(
+            [
+                [self.a - 1.0 / (2.0 - t), 0.0],
+                [(1.0 - self.a) / (t - 2.0), 0.0],
+            ]
+        )
+        fz = np.array([[0.0], [self.a - 1.0]])
         return fy, fz
 
     def jac_f_alg(self, u, t):
