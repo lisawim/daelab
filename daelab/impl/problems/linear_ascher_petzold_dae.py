@@ -207,6 +207,26 @@ class LinearAscherPetzoldDAE(IMEXSplitting, SemiexplicitDAEProblem):
         g[:] = g_val
         return g
 
+    def dt_f_alg(self, u, t):
+        """
+        Partial derivative ``g_t`` of the algebraic equation.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variable.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated ``g_t`` at current time.
+        """
+        g_t = self.dtype_alg(self.init_alg)
+        g_t[:] = u.diff[0] + 2.0 * t * u.diff[1] - (t**2 + 3.0 * t - 1.0) * np.exp(t)
+        return g_t
+
     def f_alg_hidden(self, u, t):
         """
         Evaluate the hidden algebraic equation `g_y(u, t) f(u, t)`.
@@ -227,11 +247,7 @@ class LinearAscherPetzoldDAE(IMEXSplitting, SemiexplicitDAEProblem):
         gy, _ = self.jac_f_alg(u, t)
         f = self.f_diff(u, t)
 
-        g_t = (
-            u.diff[0]
-            + 2.0 * t * u.diff[1]
-            - (t**2 + 3.0 * t - 1.0) * np.exp(t)
-        )
+        g_t = self.dt_f_alg(u, t)
 
         g_h = gy @ f.flat() + g_t
         g = self.dtype_alg(self.init_alg)
