@@ -48,9 +48,7 @@ def test_half_explicit_state_is_explicit_step(problem):
     u = system.state(Z)
 
     u_prev = system.state_prev(Z)
-    expected = system.c[...] + system.alpha * problem.f_diff(
-        u_prev, system.t_prev
-    )[...]
+    expected = system.c[...] + system.alpha * problem.f_diff(u_prev, system.t_prev)[...]
     np.testing.assert_allclose(u.diff[...], expected)
     np.testing.assert_allclose(u_prev.alg[...], [0.7])
 
@@ -104,6 +102,4 @@ def test_hidden_constraint_jacobian_matches_finite_differences(problem):
     system = HiddenConstraintNodeSystem(problem, T, _random_u(problem, 3).diff)
     z = _alg(problem, 0.4)
 
-    np.testing.assert_allclose(
-        system.jacobian(z), fd_jacobian(system, z), rtol=1e-6
-    )
+    np.testing.assert_allclose(system.jacobian(z), fd_jacobian(system, z), rtol=1e-6)

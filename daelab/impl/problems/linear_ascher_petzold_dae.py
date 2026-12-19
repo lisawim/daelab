@@ -168,11 +168,7 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
             Evaluated ``g_t`` at current time.
         """
         g_t = self.dtype_alg(self.init_alg)
-        g_t[:] = (
-            u.diff[0]
-            + 2.0 * t * u.diff[1]
-            - (t**2 + 3.0 * t - 1.0) * np.exp(t)
-        )
+        g_t[:] = u.diff[0] + 2.0 * t * u.diff[1] - (t**2 + 3.0 * t - 1.0) * np.exp(t)
         return g_t
 
     def jac_f_diff(self, u, t):

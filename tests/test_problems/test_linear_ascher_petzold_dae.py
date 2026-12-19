@@ -133,13 +133,11 @@ def test_rhs_methods_return_new_objects_and_leave_u_unchanged(problem, name):
 @pytest.mark.parametrize("t", [0.0, 0.37, 0.9])
 def test_dt_f_alg_matches_finite_differences(problem, t, eps=1e-6):
     u = _random_u(problem, 0)
-    fd = (
-        problem.f_alg(u, t + eps).flat() - problem.f_alg(u, t - eps).flat()
-    ) / (2 * eps)
-
-    np.testing.assert_allclose(
-        problem.dt_f_alg(u, t).flat(), fd, rtol=1e-7, atol=1e-7
+    fd = (problem.f_alg(u, t + eps).flat() - problem.f_alg(u, t - eps).flat()) / (
+        2 * eps
     )
+
+    np.testing.assert_allclose(problem.dt_f_alg(u, t).flat(), fd, rtol=1e-7, atol=1e-7)
 
 
 def test_jacobians_have_the_correct_shape(problem):
