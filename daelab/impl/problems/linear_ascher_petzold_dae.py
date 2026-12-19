@@ -151,6 +151,26 @@ class LinearAscherPetzoldDAE(SemiexplicitDAEProblem):
         g[:] = g_val
         return g
 
+    def dt_f_alg(self, u, t):
+        """
+        Partial derivative ``g_t`` of the algebraic equation.
+
+        Parameters
+        ----------
+        u : SemiexplicitArray
+            Numerical solution of differential and algebraic variable.
+        t : float
+            Current time of numerical solution.
+
+        Returns
+        -------
+        Array
+            Evaluated ``g_t`` at current time.
+        """
+        g_t = self.dtype_alg(self.init_alg)
+        g_t[:] = u.diff[0] + 2.0 * t * u.diff[1] - (t**2 + 3.0 * t - 1.0) * np.exp(t)
+        return g_t
+
     def jac_f_diff(self, u, t):
         """
         Jacobian blocks ``(df/dy, df/dz)``.
